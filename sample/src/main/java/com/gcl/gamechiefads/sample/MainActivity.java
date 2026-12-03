@@ -23,6 +23,7 @@ public class MainActivity extends DemoActivity {
         button("Interstitials: random, custom spot, preload", () -> open(InterstitialActivity.class));
         button("Rewarded ad (coins)", () -> open(RewardedActivity.class));
         button("Remote Config: your own values", () -> open(RemoteConfigActivity.class));
+        button("Home with bottom bar (NavAds) + exit dialog (preloaded ad)", () -> open(NavBarActivity.class));
         button("Banners: ready-made and custom", () -> open(BannerActivity.class));
         button("Banners from layout tags (no ad code)", () -> open(TagBannerActivity.class));
         button("RecyclerView: ONE native ad, Firebase switch (NativeAdAdapter)", () -> open(ScrollAdapterActivity.class));
@@ -64,6 +65,9 @@ public class MainActivity extends DemoActivity {
         flat("bannerAdType", "collapsible"); flat("bannerAdType", "adaptive");
         flat("langaugeSelectionNativeType", "smallMedia"); flat("splashType", "interstitial");
         flat("splashBannerAd", false); flat("interstitialOnPremiumDismiss", true);
+        flat("exitDialogAdType", "native"); flat("exitDialogAdType", "banner");
+        flat("autoBannerEnable", true); flat("autoBannerEnable", false);
+        flat("maxInterstitialsPerHour", 1L); flat("maxInterstitialsPerHour", 0L);
         button("loadSplashAd (follows Firebase splashType)", () -> GamechiefAds.loadSplashAd(this, new com.gcl.gamechiefads.SplashCallback() {
             @Override public void onReady(com.gcl.gamechiefads.SplashAds ads) { say("splash ad ready: " + ads.hasAd()); ads.show(MainActivity.this, () -> say("splash done")); }
         }));

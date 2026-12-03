@@ -21,6 +21,11 @@ internal class NoFillCooldown(
         failedAt.remove(key)
     }
 
+    /** Placements that are waiting now and for how long (QA). */
+    fun waiting(): Map<String, Long> = failedAt.keys.associateWith { remainingMs(it) }.filterValues { it > 0 }
+
+    fun clear() = failedAt.clear()
+
     /** Milliseconds still to wait, 0 = a request may start. */
     fun remainingMs(key: String): Long {
         val at = failedAt[key] ?: return 0

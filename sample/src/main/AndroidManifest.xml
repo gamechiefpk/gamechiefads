@@ -24,6 +24,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" />
+        <activity android:name=".NavBarActivity" android:theme="@style/Theme.MaterialComponents.Light.NoActionBar" />
         <activity android:name=".RewardedActivity" />
         <activity android:name=".RemoteConfigActivity" />
         <activity android:name=".SplashLabActivity" />

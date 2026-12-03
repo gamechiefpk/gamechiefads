@@ -53,9 +53,11 @@ internal class AdsRuntime(private val app: Application, private val baseConfig: 
         }.onFailure { AdLog.d("remote") { "no Firebase Remote Config (add the remoteconfig module and the google-services setup): $it" } }.getOrNull(),
     )
 
-    val state = AdState()
+    val state = AdState(AdCap({ System.currentTimeMillis() }, capStore(app)))
     /** QA test mode: Google test unit ids for every ad request, whatever the build. Off by default. */
     @Volatile var testMode = false
+    /** QA fault (debug builds only, ignored in release). */
+    @Volatile var fault = DebugFault.NONE
     private val debuggable = AdUnits.isDebuggable(app)
     init {
         AdLog.enabled = debuggable
@@ -72,14 +74,15 @@ internal class AdsRuntime(private val app: Application, private val baseConfig: 
     )
 
     private val tracker = ScreenTracker(state)
-    private val consent = Consent()
+    val consent = Consent()
     private val sdkInit = SdkInit(app)
     private val gate = AdsGate(
         consent = { a: Activity -> consent.gather(a, config.appId) },
         init = { sdkInit.ensure(config.appId ?: AdUnits.TEST_APP_ID, config.initTimeoutMs) },
         clock = clock,
     )
-    private val pipeline = AdLoadPipeline({ config }, gate::ready, AdUnits.isDebuggable(app), FloorPolicy(clock)) { testMode }
+    val stats = AdStats()
+    private val pipeline = AdLoadPipeline({ config }, gate::ready, AdUnits.isDebuggable(app), FloorPolicy(clock), { if (debuggable) fault else DebugFault.NONE }, if (debuggable) stats else null) { testMode }
     private val shower = FullScreenShower(state, clock, scope)
 
     val rewarded = RewardedController(state, { config }, pipeline, shower, tracker, scope, clock, { loaderUi ?: defaultLoader }, RewardedSource::load, noFill, noAd)
@@ -100,6 +103,15 @@ internal class AdsRuntime(private val app: Application, private val baseConfig: 
         runCatching {
             val m = Class.forName("com.gcl.gamechiefads.ui.AdsUi")
                 .getMethod("loadNativeAd", android.widget.FrameLayout::class.java, String::class.java, String::class.java)
+            val f: (android.widget.FrameLayout, String, String?) -> Unit = { c, p, s -> m.invoke(null, c, p, s) }
+            f
+        }.getOrNull()
+    }
+    /** Same, for a native that is loaded BEFORE its container is on screen (the exit dialog): it is kept until the activity is destroyed. */
+    val preloadedNativeLoader: ((android.widget.FrameLayout, String, String?) -> Unit)? by lazy {
+        runCatching {
+            val m = Class.forName("com.gcl.gamechiefads.ui.AdsUi")
+                .getMethod("loadPreloadedNativeAd", android.widget.FrameLayout::class.java, String::class.java, String::class.java)
             val f: (android.widget.FrameLayout, String, String?) -> Unit = { c, p, s -> m.invoke(null, c, p, s) }
             f
         }.getOrNull()
@@ -186,7 +198,7 @@ internal class AdsRuntime(private val app: Application, private val baseConfig: 
         val out = ArrayList<String>()
         out += "ads enabled=${c.enabled}  premium=${state.premium.value}  test mode=$testMode  debuggable=$debuggable"
         out += "app id=${c.appId ?: "(Google test app id)"}  rules: shared file=${urlJson != null}, firebase=${firebaseJson != null}, manual=${manualJson != null}"
-        out += "quiet after app open=${c.quietSecondsAfterAppOpen}s  no-fill wait=${c.noFillRetrySeconds}s  tag banners=${c.tagBanners}"
+        out += "quiet after app open=${c.quietSecondsAfterAppOpen}s  no-fill wait=${c.noFillRetrySeconds}s  tag banners=${c.tagBanners}  auto banner=${c.autoBanner}${if (c.autoBannerExclude.isEmpty()) "" else " (not on ${c.autoBannerExclude})"}"
         for ((name, p) in c.placements) {
             val extras = buildString {
                 if (p.secondUnit != null) append("  second=${p.secondUnit}")
@@ -202,6 +214,32 @@ internal class AdsRuntime(private val app: Application, private val baseConfig: 
     }
 
     val isDebug: Boolean get() = debuggable
+
+    /** What the pacing rules look like right now, in plain words, for the debug panel. */
+    fun describeState(): List<String> {
+        val now = clock()
+        val r = config.placement(Placements.RANDOM)
+        val out = ArrayList<String>()
+        out += "premium=${state.premium.value}   ad showing=${state.adShowing.value}   auto random=${state.autoRandom.value}   fault=$fault"
+        val last = state.lastShownAtMs.value
+        out += "last full-screen ad: ${if (last == null) "never" else "${(now - last) / 1000}s ago"}   (random min gap ${r?.minGapSeconds ?: 0}s)"
+        out += "screens since the last ad: ${state.screensSinceAd.value} (automatic random every ${r?.everyNScreens ?: 0})   clicks: ${interstitial.clicksSinceAd()} (every ${r?.everyNCalls ?: 1})"
+        val ao = state.lastAppOpenClosedAtMs.value
+        val quiet = if (ao == null) 0L else (config.quietSecondsAfterAppOpen * 1000L - (now - ao)).coerceAtLeast(0)
+        out += "quiet after app open: ${if (quiet > 0) "${quiet / 1000}s left" else "no"}"
+        val waiting = noFill.waiting()
+        out += "ads per hour/day shown: ${state.cap.lastHour()}/${state.cap.lastDay()}   limits: ${config.maxAdsPerHour.takeIf { it > 0 } ?: "none"}/${config.maxAdsPerDay.takeIf { it > 0 } ?: "none"} (random is skipped at the limit)"
+        out += "no-fill wait: ${if (waiting.isEmpty()) "none" else waiting.entries.joinToString { "${it.key} ${it.value / 1000}s" }}"
+        return out
+    }
+
+    /** QA: the next random ad is due now (gap, counters, quiet time and no-fill waits cleared). */
+    fun resetPacing() {
+        state.resetPacing()
+        interstitial.makeNextClickDue()
+        noFill.clear()
+        AdLog.note("pacing reset: the next random ad is due")
+    }
 
     /** The setup checker (see [SetupChecker]): the usual integration mistakes, in plain words. */
     fun checkSetup(): List<String> {
@@ -249,7 +287,23 @@ internal class AdsRuntime(private val app: Application, private val baseConfig: 
 
     fun openAdInspector(onClosed: Runnable?) = com.gcl.gamechiefads.sdk.AdInspector.open { onClosed?.run() }
 
+    /** QA (debug builds): forget the saved consent, then run the consent step now and report what happened. */
+    fun runConsentNow(activity: Activity, done: (String) -> Unit) {
+        consent.reset(activity)
+        scope.launch {
+            val ok = runCatching { consent.gather(activity, config.appId) }.getOrDefault(false)
+            AdLog.note("consent test: canRequestAds=$ok")
+            done("canRequestAds=$ok")
+        }
+    }
+
     fun pauseAppOpenOnce() = appOpen.pauseOnce()
+
+    private fun capStore(app: Application) = object : AdCap.Store {
+        private val prefs = app.getSharedPreferences("gamechiefads_cap", android.content.Context.MODE_PRIVATE)
+        override fun load(): List<Long> = prefs.getString("t", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+        override fun save(times: List<Long>) { prefs.edit().putString("t", times.joinToString(",")).apply() }
+    }
 
     private companion object {
         const val TAG = "GamechiefAds"

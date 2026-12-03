@@ -36,6 +36,7 @@ internal class TagBanners(
         if (activity.isFinishing || activity.isDestroyed) return
         val root = activity.window?.decorView ?: return
         var found = 0
+        var banners = 0
         fun walk(v: View, depth: Int) {
             if (depth > MAX_DEPTH || found >= MAX_FOUND) return
             if (v is FrameLayout) {
@@ -48,7 +49,7 @@ internal class TagBanners(
                 }
                 val spec = parse(v.tag?.toString())
                 if (spec != null) {
-                    found++
+                    found++; banners++
                     AdLog.d("banner") { "tag '${v.tag}' on ${activity.javaClass.simpleName}: loading ${spec.placement}" }
                     banner.attach(v, spec.placement, null, spec.forceType, spec.flooring)
                     return
@@ -57,6 +58,33 @@ internal class TagBanners(
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i), depth + 1)
         }
         runCatching { walk(root, 0) }
+        if (banners == 0) runCatching { addAutoBanner(activity) }.onFailure { AdLog.d("banner") { "auto banner failed on ${activity.javaClass.simpleName}: $it" } }
+    }
+
+    /**
+     * `autoBanner`: a screen without any banner tag gets one at the bottom, with no XML. The screen's own content is moved into a vertical LinearLayout
+     * (content above, banner below), so the banner never covers a button. Skipped for excluded screens and for screens of libraries.
+     */
+    private fun addAutoBanner(activity: Activity) {
+        val c = config()
+        if (!c.autoBanner || !c.enabled) { AdLog.d("banner") { "auto banner: off (autoBanner=${c.autoBanner}, enabled=${c.enabled})" }; return }
+        val n = activity.javaClass.name
+        if (c.autoBannerExclude.any { it == n || it == activity.javaClass.simpleName }) { AdLog.d("banner") { "auto banner: ${activity.javaClass.simpleName} is excluded" }; return }
+        if (n.startsWith("com.google.") || n.startsWith("androidx.") || n.startsWith("com.gcl.gamechiefads.ui.")) { AdLog.d("banner") { "auto banner: $n is a library screen, skipped" }; return }
+        val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        if (content.childCount != 1 || content.getChildAt(0).getTag(AUTO_WRAP_TAG) != null) { AdLog.d("banner") { "auto banner: skipped ${activity.javaClass.simpleName} (content has ${content.childCount} children)" }; return }
+        val original = content.getChildAt(0)
+        content.removeView(original)
+        val frame = FrameLayout(activity).apply { tag = "gads_auto_banner" }
+        val wrap = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setTag(AUTO_WRAP_TAG, true)
+            addView(original, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(frame, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        content.addView(wrap, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        AdLog.d("banner") { "auto banner on ${activity.javaClass.simpleName}" }
+        banner.attach(frame, Placements.BANNER, null, null, true)
     }
 
     /** A native tag: placement name and optional size name. */
@@ -66,6 +94,7 @@ internal class TagBanners(
     internal data class Spec(val placement: String, val flooring: Boolean, val forceType: BannerType? = null)
 
     internal companion object {
+        private const val AUTO_WRAP_TAG = 0x4741_4443
         const val MAX_DEPTH = 40
         const val MAX_FOUND = 8
 

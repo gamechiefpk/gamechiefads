@@ -8,4 +8,7 @@
     <string name="gads_close_in">Close in %1$d</string>
     <string name="gads_close">Close</string>
     <string name="gads_get_started">Get started</string>
+    <string name="gads_exit_title">Exit the app?</string>
+    <string name="gads_exit_stay">Stay</string>
+    <string name="gads_exit_exit">Exit</string>
 </resources>

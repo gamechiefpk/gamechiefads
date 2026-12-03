@@ -1,12 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:gravity="center" android:orientation="vertical">
+    android:gravity="center_horizontal" android:orientation="vertical">
 
     <TextView android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:gravity="center" android:text="Your logo" android:textSize="28sp" />
 
+    <!-- shown while the ad loads, hidden by the library afterwards -->
+    <ProgressBar android:layout_width="40dp" android:layout_height="40dp" android:tag="gads_splash_loading" />
+
+    <!-- disabled by the library until the ad is ready (or there is none); the ad shows when it is tapped -->
+    <Button android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:layout_marginBottom="24dp"
+        android:text="Start" android:tag="gads_splash_button" />
+
     <!-- large banner (320x100): the library fills this FrameLayout -->
-    <FrameLayout android:id="@+id/splashBanner"
-        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:tag="gads_splash_banner" />
 </LinearLayout>

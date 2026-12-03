@@ -1,5 +1,5 @@
 <!-- Step 0: inside <application> of your AndroidManifest.xml.
-     Also give the <application> tag your Application class: android:name=".MyApp" -->
+     Also give the <application> tag your Application class: android:name=".AppAdsControllerNew" -->
 <meta-data
     android:name="com.google.android.gms.ads.APPLICATION_ID"
     android:value="ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY" />

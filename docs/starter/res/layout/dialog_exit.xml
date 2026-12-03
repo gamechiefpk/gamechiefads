@@ -1,7 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="16dp">
+<!-- Your exit dialog layout: design it however you like. The ONLY ad part is the FrameLayout below (any id): the library fills it with a
+     medium rectangle banner or a medium native (Firebase exitDialogAdType) and hides it when there is no ad. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="16dp">
 
-    <FrameLayout android:id="@+id/exitBanner"
-        android:layout_width="match_parent" android:layout_height="wrap_content" />
-</FrameLayout>
+    <TextView
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Exit the app?" android:textSize="18sp" android:textStyle="bold" />
+
+    <FrameLayout android:id="@+id/exitAdFrame"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:gravity="end" android:orientation="horizontal">
+        <Button android:id="@+id/exitStay" style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Stay" />
+        <Button android:id="@+id/exitExit" style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Exit" />
+    </LinearLayout>
+</LinearLayout>

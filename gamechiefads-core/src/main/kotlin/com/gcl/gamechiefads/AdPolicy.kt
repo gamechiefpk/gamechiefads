@@ -1,7 +1,7 @@
 package com.gcl.gamechiefads
 
 internal enum class Decision {
-    ALLOW, DENY_DISABLED, DENY_PREMIUM, DENY_AD_SHOWING, DENY_EXCLUDED_SCREEN, DENY_MIN_GAP, DENY_EVERY_N, DENY_AFTER_APP_OPEN
+    ALLOW, DENY_DISABLED, DENY_PREMIUM, DENY_AD_SHOWING, DENY_EXCLUDED_SCREEN, DENY_MIN_GAP, DENY_EVERY_N, DENY_AFTER_APP_OPEN, DENY_CAP
 }
 
 /** PURE logic: "may I show now?". No Android, no state, no clock. */
@@ -15,6 +15,7 @@ internal object AdPolicy {
         val last = c.lastShownAtMs
         if (p.minGapSeconds > 0 && last != null && c.nowMs - last < p.minGapSeconds * 1000L) return Decision.DENY_MIN_GAP
         if (p.everyNScreens > 0 && c.screensSinceAd < p.everyNScreens) return Decision.DENY_EVERY_N
+        if (capReached(c)) return Decision.DENY_CAP
         return Decision.ALLOW
     }
 
@@ -26,8 +27,13 @@ internal object AdPolicy {
         val last = c.lastShownAtMs
         if (p.minGapSeconds > 0 && last != null && c.nowMs - last < p.minGapSeconds * 1000L) return Decision.DENY_MIN_GAP
         if (p.everyNCalls > 1 && calls < p.everyNCalls) return Decision.DENY_EVERY_N
+        if (capReached(c)) return Decision.DENY_CAP
         return Decision.ALLOW
     }
+
+    /** The hourly or daily limit of shown full-screen ads is used up (0 = no limit). */
+    private fun capReached(c: AdContext) =
+        (c.maxPerHour > 0 && c.shownLastHour >= c.maxPerHour) || (c.maxPerDay > 0 && c.shownLastDay >= c.maxPerDay)
 
     /** Explicit calls from the app: only the hard rules, no pacing. */
     fun evaluateExplicit(p: PlacementConfig, c: AdContext): Decision = when {

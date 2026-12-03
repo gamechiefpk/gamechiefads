@@ -79,6 +79,70 @@ object GamechiefAds {
     @JvmStatic
     fun debugConfig(): List<String> = runtime?.describeConfig() ?: listOf("GamechiefAds.init(app, config) was not called yet")
 
+    /**
+     * Checks a rules JSON (the Firebase value `gamechief_ads_config`, or a shared file) for typos and wrong values BEFORE you publish it: the app ignores
+     * a wrong key quietly, this tells you in plain words ([ERROR] = ignored by the app, [WARN] = look at it). Empty list = fine. Works in any build.
+     * Before publishing you can also run `./gradlew gamechiefAdsValidateRules` (see docs/gamechiefads-check.gradle).
+     */
+    @JvmStatic
+    fun validateRules(json: String?): List<String> = RulesValidator.validate(json)
+
+    /** DEBUG BUILDS ONLY: the pacing state (gap, counters, waits) as readable lines. */
+    @JvmStatic
+    fun debugState(): List<String> = runtime?.describeState() ?: listOf("GamechiefAds.init(app, config) was not called yet")
+
+    /**
+     * DEBUG BUILDS ONLY: make the consent form (UMP) think the device is in the EEA ([DebugConsent.EEA]) or outside it, to test both flows. Takes effect the next time
+     * consent is gathered (use [debugRunConsent] to do it now). No-op in release builds.
+     */
+    @JvmStatic
+    fun setDebugConsent(mode: DebugConsent) {
+        val r = runtime ?: return
+        if (r.isDebug) { r.consent.debugMode = mode; Log.w("GamechiefAds", "debug consent region: $mode") }
+    }
+
+    /** DEBUG BUILDS ONLY: the consent status in plain lines (region, can request ads...). */
+    @JvmStatic
+    fun debugConsentStatus(activity: Activity): List<String> =
+        runtime?.takeIf { it.isDebug }?.consent?.status(activity) ?: listOf("Only available in debug builds after GamechiefAds.init.")
+
+    /** DEBUG BUILDS ONLY: forgets the saved consent and shows the consent form now if the (real or forced) region needs it. [done] gets the result text; may be null. */
+    @JvmStatic
+    @JvmOverloads
+    fun debugRunConsent(activity: Activity, done: java.util.function.Consumer<String>? = null) {
+        val r = runtime?.takeIf { it.isDebug }
+        if (r == null) done?.accept("only in debug builds") else r.runConsentNow(activity) { done?.accept(it) }
+    }
+
+    /** DEBUG BUILDS ONLY: fill rate and speed of every placement and ad unit since the app started (readable lines). Empty-looking list in a release build. */
+    @JvmStatic
+    fun debugHealth(): List<String> = runtime?.takeIf { it.isDebug }?.stats?.lines() ?: listOf("Only available in debug builds after GamechiefAds.init.")
+
+    /** DEBUG BUILDS ONLY: clears the health numbers. */
+    @JvmStatic
+    fun debugResetHealth() {
+        runtime?.takeIf { it.isDebug }?.stats?.clear()
+    }
+
+    /** DEBUG BUILDS ONLY: forget the gap, counters, quiet time and no-fill waits so the next random ad is due. No-op in release. */
+    @JvmStatic
+    fun debugResetPacing() {
+        val r = runtime ?: return
+        if (r.isDebug) r.resetPacing()
+    }
+
+    /** DEBUG BUILDS ONLY: make every request fail or be slow, to test the failure paths. No-op in release. */
+    @JvmStatic
+    fun setDebugFault(fault: DebugFault) {
+        val r = runtime ?: return
+        if (!r.isDebug) return
+        r.fault = fault
+        Log.w("GamechiefAds", "debug fault: $fault")
+    }
+
+    @JvmStatic
+    fun getDebugFault(): DebugFault = runtime?.fault ?: DebugFault.NONE
+
     @JvmStatic
     fun isPremium(): Boolean = runtime?.state?.premium?.value ?: false
 
@@ -187,6 +251,20 @@ object GamechiefAds {
         splash(activity, callback, if (t == "interstitial") Placements.SPLASH_INTERSTITIAL else Placements.SPLASH, double)
     }
 
+    /**
+     * The whole splash in one call, with an optional Start button. Opens your next screen ONLY in [onNext] (once, with or without an ad).
+     *
+     * - No button in the layout: the ad (if any) shows as soon as it is ready, then [onNext] runs.
+     * - A view tagged `gads_splash_button` (your "Start" button): it stays disabled until the ad is ready (or there is none), and the ad shows when it is tapped.
+     *   A view tagged `gads_splash_loading` (a ProgressBar) is visible while waiting. Nothing else to write.
+     */
+    @JvmStatic
+    fun loadSplashAd(activity: Activity, onNext: Runnable) = loadSplashAd(activity, SplashStart.rootOf(activity), onNext)
+
+    /** Same, looking for the tagged views inside [root] (a Fragment's view, a dialog...). */
+    @JvmStatic
+    fun loadSplashAd(activity: Activity, root: View, onNext: Runnable) = loadSplashAd(activity, SplashStart.bind(activity, root, onNext))
+
     private fun splash(activity: Activity, callback: SplashCallback, name: String, double: Boolean?) {
         val r = runtime
         if (r == null) callback.onReady(NoSplashAds)
@@ -276,6 +354,34 @@ object GamechiefAds {
         container.visibility = View.GONE
         listener?.onFailed("not initialized")
     }
+
+    /**
+     * The ad of your exit dialog. Call it ONCE in `onCreate` (not when Back is pressed): it fills [container], a FrameLayout inside your dialog layout, while the
+     * dialog is not on screen yet, so the ad is already there when you show the dialog. Which ad comes from Firebase `exitDialogAdType`: `banner` (default, the exit
+     * banner, medium rectangle) or `native` (a medium native from the `exit_native` spot). The ad stays in the container when the dialog is closed and shown again,
+     * and is freed when the activity is destroyed. No ad (premium, no fill, off) = the container turns GONE and the dialog shows without it. Always safe, never throws.
+     *
+     * ```java
+     * View dlg = getLayoutInflater().inflate(R.layout.dialog_exit, null);
+     * GamechiefAds.loadExitDialogAd(dlg.findViewById(R.id.adFrame));
+     * ```
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun loadExitDialogAd(container: FrameLayout, listener: BannerListener? = null) {
+        val r = runtime
+        if (r == null) { failBanner(container, listener); return }
+        val type = getRemoteString(EXIT_DIALOG_AD_TYPE_KEY, "banner").trim().lowercase()
+        val native = r.preloadedNativeLoader
+        if (type == "native" && native != null) {
+            runCatching { native(container, EXIT_NATIVE_PLACEMENT, "medium") }.onFailure { failBanner(container, listener) }
+        } else {
+            r.banner.attach(container, Placements.EXIT_BANNER, listener, BannerType.MEDIUM_RECTANGLE, true, preloaded = true)
+        }
+    }
+
+    const val EXIT_DIALOG_AD_TYPE_KEY = "exitDialogAdType"
+    const val EXIT_NATIVE_PLACEMENT = "exit_native"
 
     /** Native size name set remotely for a native placement (`"nativeSize"` in the rules), or null. The ui module applies it. */
     @JvmStatic

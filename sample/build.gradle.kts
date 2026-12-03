@@ -25,5 +25,9 @@ dependencies {
     implementation(project(":gamechiefads-core"))
     implementation(project(":gamechiefads-ui"))
     implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("com.google.android.material:material:1.12.0")   // the bottom bar demo (NavAds)
     implementation("androidx.recyclerview:recyclerview:1.4.0")   // only for the RecyclerView demo screen
 }
+
+// release check of the integration (see docs/gamechiefads-check.gradle): runs before every release build
+apply(from = "../docs/gamechiefads-check.gradle")

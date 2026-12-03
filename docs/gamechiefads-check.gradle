@@ -1,0 +1,296 @@
+// GamechiefAds release check. Copy this file next to your app's build.gradle(.kts), then add ONE line at the bottom of it:
+//
+//   build.gradle      ->  apply from: "gamechiefads-check.gradle"
+//   build.gradle.kts  ->  apply(from = "gamechiefads-check.gradle")
+//
+// What it does: the task `gamechiefAdsCheck` runs by itself before every release build (and you can run it any time:
+// ./gradlew :app:gamechiefAdsCheck). It STOPS the build when it finds a mistake that would cost money or crash ads:
+//   - the old play-services-ads library is still in the release app (add the global exclude from the README)
+//   - AndroidManifest.xml has no com.google.android.gms.ads.APPLICATION_ID meta-data
+//   - the manifest uses Google's sample app id, or an ad unit id is still a placeholder (XXXX, YOUR_...)
+//   - the UNIT LIST: when a file `gamechiefads-units.txt` is next to this file, every real ad id found in the sources must be listed in it
+//     (one id per line, `#` starts a comment), so a typo or an id of another app/account never ships. Ids listed but not used = warning.
+//     No file = this check is off; `-PgamechiefAdsRequireUnitList=true` makes a missing file an error.
+// and it WARNS (build goes on) about Google TEST unit ids in src/main or src/release. That is fine when a debug-only switch picks them
+// (BuildConfig.DEBUG), a mistake when they ship. Make warnings stop the build too with:  ./gradlew assembleRelease -PgamechiefAdsStrict=true
+// Switch it off for one build:  -PgamechiefAdsSkipCheck=true
+
+def gcaGoogleTestUnit = "ca-app-pub-3940256099942544/"
+def gcaGoogleTestApp = "ca-app-pub-3940256099942544~"
+
+tasks.register("gamechiefAdsCheck") {
+    group = "verification"
+    description = "GamechiefAds: stops a release build that would ship broken or test ads."
+    // reads the project's files and configurations at execution time
+    notCompatibleWithConfigurationCache("scans the project sources")
+    doLast {
+        if (project.hasProperty("gamechiefAdsSkipCheck")) { println("gamechiefAdsCheck: skipped"); return }
+        def strict = project.hasProperty("gamechiefAdsStrict")
+        def errors = []
+        def warns = []
+
+        // 1. the old play-services-ads next to the Next-Gen SDK
+        def release = configurations.findByName("releaseRuntimeClasspath")
+        if (release != null && release.isCanBeResolved()) {
+            try {
+                release.incoming.resolutionResult.allComponents.each { c ->
+                    def id = c.moduleVersion
+                    if (id != null && id.group == "com.google.android.gms" && (id.name == "play-services-ads" || id.name == "play-services-ads-lite")) {
+                        errors << "The old ${id.group}:${id.name} is in the release app. Exclude it in build.gradle: configurations.all { exclude group: 'com.google.android.gms', module: 'play-services-ads' } (and play-services-ads-lite)."
+                    }
+                }
+            } catch (Throwable t) {
+                warns << "could not read the release dependencies (${t.class.simpleName}), the play-services-ads check was skipped."
+            }
+        }
+
+        // 2. the manifest
+        def sourceDirs = ["main", "release"].collect { file("src/${it}") }.findAll { it.exists() }
+        def manifest = file("src/main/AndroidManifest.xml")
+        if (manifest.exists()) {
+            def text = manifest.text
+            if (!text.contains("com.google.android.gms.ads.APPLICATION_ID")) {
+                errors << "src/main/AndroidManifest.xml has no <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-XXXX~YYYY\"/> inside <application>. The consent form needs it."
+            }
+            if (text.contains(gcaGoogleTestApp)) {
+                errors << "src/main/AndroidManifest.xml uses Google's SAMPLE app id (${gcaGoogleTestApp}...). Put your AdMob app id there for release builds."
+            }
+        }
+
+        // 3. unit ids in the sources
+        def foundIds = new LinkedHashMap()   // id -> first place it was seen
+        def idPattern = ~/ca-app-pub-\d{16}[\/~]\d{10}/
+        def placeholder = ~/ca-app-pub-(?i:X{4,}|0{8,}|\d*YOUR\w*)|"YOUR_[A-Z_]+"/
+        sourceDirs.each { dir ->
+            dir.eachFileRecurse { f ->
+                if (!f.isFile() || !(f.name.endsWith(".java") || f.name.endsWith(".kt") || f.name.endsWith(".xml") || f.name.endsWith(".json"))) return
+                def rel = rootProject.projectDir.toPath().relativize(f.toPath()).toString().replace("\\", "/")
+                f.readLines().eachWithIndex { line, i ->
+                    def m = idPattern.matcher(line)
+                    while (m.find()) { if (!m.group().startsWith(gcaGoogleTestUnit) && !m.group().startsWith(gcaGoogleTestApp) && !foundIds.containsKey(m.group())) foundIds[m.group()] = "${rel}:${i + 1}" }
+                    if (placeholder.matcher(line).find()) errors << "${rel}:${i + 1}  a placeholder ad id is still there: ${line.trim()}"
+                    else if (line.contains(gcaGoogleTestUnit)) warns << "${rel}:${i + 1}  Google TEST unit id in a release source set: ${line.trim()}"
+                    else if (line.contains(gcaGoogleTestApp)) warns << "${rel}:${i + 1}  Google SAMPLE app id in a release source set: ${line.trim()}"
+                }
+            }
+        }
+
+        // 4. the unit list (gamechiefads-units.txt): only listed ids may ship
+        def unitList = file("gamechiefads-units.txt")
+        if (unitList.exists()) {
+            def listed = unitList.readLines().collect { it.replaceAll(/#.*/, "").trim() }.findAll { !it.isEmpty() } as Set
+            foundIds.each { id, where -> if (!listed.contains(id)) errors << "${where}  the ad id ${id} is not in gamechiefads-units.txt (a typo, or an id of another app?). Add it to the list if it is right."  }
+            listed.each { id -> if (!foundIds.containsKey(id)) warns << "gamechiefads-units.txt lists ${id} but no source uses it." }
+        } else if (project.hasProperty("gamechiefAdsRequireUnitList")) {
+            errors << "gamechiefads-units.txt is missing (next to build.gradle): list every ad id of this app in it, one per line."
+        }
+
+        warns.each { println("gamechiefAdsCheck WARNING: ${it}") }
+        if (strict) errors.addAll(warns.findAll { !it.startsWith("could not") })
+        if (!errors.isEmpty()) {
+            errors.each { println("gamechiefAdsCheck ERROR: ${it}") }
+            throw new GradleException("GamechiefAds check failed (${errors.size()}). Fix the lines above, or skip once with -PgamechiefAdsSkipCheck=true.")
+        }
+        println("gamechiefAdsCheck: OK" + (warns.isEmpty() ? "" : " (${warns.size()} warning(s))"))
+    }
+}
+
+// before every release build of any variant (preReleaseBuild, preFreeReleaseBuild...)
+tasks.configureEach { t ->
+    if (t.name ==~ /pre\w*ReleaseBuild/) t.dependsOn("gamechiefAdsCheck")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// gamechiefAdsValidateRules: checks the rules JSON BEFORE you publish it in Firebase Remote Config. The app ignores a wrong key or value quietly, so
+// a typo like "everyNCall" would do nothing: this task tells you. It looks at every gamechief_ads_config*.json in the project, and at the
+// gamechief_ads_config parameter of a remoteconfig.template.json. Choose a file yourself:  ./gradlew :app:gamechiefAdsValidateRules -PrulesFile=path.json
+// Errors stop the build; it also runs inside gamechiefAdsCheck when such files exist.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// RULES-SCHEMA-BEGIN (the library has a unit test that keeps this equal to its own checker)
+def gcaTop = [
+    'enabled': 'bool',
+    'placements': 'object',
+    'loaderTitle': 'string',
+    'loaderMessage': 'string',
+    'noAdMessage': 'string',
+    'quietSecondsAfterAppOpen': 'int>=0',
+    'maxAdsPerHour': 'int>=0',
+    'maxAdsPerDay': 'int>=0',
+    'tagBanners': 'bool',
+    'autoBanner': 'bool',
+    'autoBannerExclude': 'strings',
+    'nativeUnitFallback': 'bool',
+]
+def gcaPlacement = [
+    'units': 'strings',
+    'secondUnit': 'string',
+    'everyNCalls': 'int>=1',
+    'every': 'int>=0',
+    'gap': 'int>=0',
+    'enabled': 'bool',
+    'mode': 'enum:mode',
+    'double': 'bool',
+    'auto': 'bool',
+    'premiumGetsReward': 'bool',
+    'bannerType': 'enum:bannerType',
+    'nativeSize': 'string',
+    'flooring': 'bool',
+    'waterfall': 'enum:waterfall',
+    'disabledUnits': 'strings',
+    'skipAfterFails': 'int>=0',
+    'skipForSec': 'int>0',
+    'loaderTitle': 'string',
+    'loaderMessage': 'string',
+]
+def gcaEnums = [
+    'mode': ['preload', 'on_demand', 'ondemand', 'on-demand'],
+    'bannerType': ['ADAPTIVE', 'ADAPTIVE_LARGE', 'INLINE_ADAPTIVE', 'COLLAPSIBLE_BOTTOM', 'COLLAPSIBLE_TOP', 'BANNER', 'LARGE_BANNER', 'MEDIUM_RECTANGLE', 'FULL_BANNER', 'LEADERBOARD'],
+    'waterfall': ['SEQUENTIAL', 'PARALLEL'],
+]
+def gcaPlacementNames = ['splash', 'splash_interstitial', 'splash_banner', 'app_open', 'banner', 'exit_banner', 'random', 'language_native', 'intro_native', 'intro_slide_native', 'fullscreen_native', 'list_native', 'rewarded']
+// RULES-SCHEMA-END
+
+def gcaEditDistance = { String a, String b ->
+    def d = new int[a.length() + 1][b.length() + 1]
+    (0..a.length()).each { d[it][0] = it }
+    (0..b.length()).each { d[0][it] = it }
+    (1..a.length()).each { i -> (1..b.length()).each { j ->
+        d[i][j] = Math.min(Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1), d[i - 1][j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+    } }
+    return d[a.length()][b.length()]
+}
+def gcaSuggest = { String key, Collection known ->
+    def best = known.collect { [it, gcaEditDistance(key.toLowerCase(), it.toLowerCase())] }.min { it[1] }
+    return (best != null && best[1] <= 2) ? " Did you mean \"${best[0]}\"?" : ""
+}
+def gcaTypeProblem = { String path, Object v, String type ->
+    def isInt = { x -> (x instanceof Integer || x instanceof Long || x instanceof BigInteger) || (x instanceof BigDecimal && x.stripTrailingZeros().scale() <= 0) }
+    if (type == "bool") return v instanceof Boolean ? null : "\"${path}\" must be true or false (not a text in quotes)."
+    if (type == "string") return v instanceof String ? null : "\"${path}\" must be a text."
+    if (type == "strings") return (v instanceof List && v.every { it instanceof String }) ? null : "\"${path}\" must be a list of texts, e.g. [\"id1\", \"id2\"]."
+    if (type == "int>=0") return (isInt(v) && v >= 0) ? null : "\"${path}\" must be a whole number, 0 or more (not a text in quotes)."
+    if (type == "int>=1") return (isInt(v) && v >= 1) ? null : "\"${path}\" must be a whole number, 1 or more."
+    if (type == "int>0") return (isInt(v) && v > 0) ? null : "\"${path}\" must be a whole number above 0."
+    if (type.startsWith("enum:")) {
+        def allowed = gcaEnums[type.substring(5)]
+        def s = v instanceof String ? v.trim() : null
+        return (s != null && allowed.any { it.equalsIgnoreCase(s) || it.equalsIgnoreCase(s.replace('-', '_')) }) ? null :
+            "\"${path}\" must be one of ${allowed.join(', ')}." + (s != null ? gcaSuggest(s, allowed) : "")
+    }
+    return null
+}
+// returns the error texts (empty = fine)
+def gcaValidateRules = { Object root ->
+    def out = []
+    if (!(root instanceof Map)) return ["The rules must be a JSON object { ... }."]
+    root.each { k, v ->
+        if (!gcaTop.containsKey(k)) { out << "Unknown key \"${k}\": the app ignores it." + gcaSuggest(k, gcaTop.keySet()); return }
+        if (k != "placements") { def p = gcaTypeProblem(k, v, gcaTop[k]); if (p) out << p }
+    }
+    def pl = root["placements"]
+    if (pl != null && !(pl instanceof Map)) out << "\"placements\" must be an object like {\"random\":{...}}."
+    if (pl instanceof Map) pl.each { name, o ->
+        if (!(o instanceof Map)) { out << "placements.${name} must be an object."; return }
+        if (!gcaPlacementNames.contains(name)) println("gamechiefAdsValidateRules WARNING: placements.${name} is not a built-in slot: it only works if your config declares a custom spot with this name." + gcaSuggest(name, gcaPlacementNames))
+        o.each { k, v ->
+            if (!gcaPlacement.containsKey(k)) { out << "Unknown key \"placements.${name}.${k}\": the app ignores it." + gcaSuggest(k, gcaPlacement.keySet()); return }
+            def p = gcaTypeProblem("placements.${name}.${k}", v, gcaPlacement[k]); if (p) out << p
+        }
+    }
+    return out
+}
+
+tasks.register("gamechiefAdsValidateRules") {
+    group = "verification"
+    description = "GamechiefAds: checks the Remote Config rules JSON for typos and wrong values before you publish it."
+    notCompatibleWithConfigurationCache("scans the project files")
+    doLast {
+        def files = []
+        if (project.hasProperty("rulesFile")) files << file(project.property("rulesFile"))
+        else {
+            def seen = new HashSet()
+            [projectDir, rootProject.projectDir].each { base ->
+                if (!seen.add(base.canonicalPath)) return
+                base.eachFileRecurse { f ->
+                    def path = f.canonicalPath.replace("\\", "/")
+                    if (path.contains("/build/") || path.contains("/.git/") || path.contains("/.gradle/") || path.contains("/node_modules/")) return
+                    if (f.isFile() && ((f.name.startsWith("gamechief_ads_config") && f.name.endsWith(".json")) || f.name == "remoteconfig.template.json")) files << f
+                }
+            }
+        }
+        def slurper = new groovy.json.JsonSlurper()
+        def failures = 0
+        files.unique().each { f ->
+            def name = f.path.replace("\\", "/")
+            try { name = rootProject.projectDir.toPath().relativize(f.toPath()).toString().replace("\\", "/") } catch (Throwable ignore) { }
+            try {
+                def doc = slurper.parseText(f.text)
+                def rules = doc
+                if (doc instanceof Map && doc.containsKey("parameters")) {        // a whole Firebase template: the rules are one parameter
+                    def p = doc.parameters?.gamechief_ads_config?.defaultValue?.value
+                    if (p == null) { println("gamechiefAdsValidateRules: ${name}: no gamechief_ads_config parameter, skipped"); return }
+                    rules = slurper.parseText(p)
+                }
+                def errs = gcaValidateRules(rules)
+                errs.each { println("gamechiefAdsValidateRules ERROR: ${name}: ${it}") }
+                failures += errs.size()
+                if (errs.isEmpty()) println("gamechiefAdsValidateRules: ${name}: OK")
+            } catch (Throwable t) {
+                println("gamechiefAdsValidateRules ERROR: ${name}: not valid JSON (${t.message?.readLines()?.first()})")
+                failures++
+            }
+        }
+        if (files.isEmpty()) println("gamechiefAdsValidateRules: no gamechief_ads_config*.json found (use -PrulesFile=path.json)")
+        if (failures > 0) throw new GradleException("The rules have ${failures} problem(s). Fix the lines above before you publish them.")
+    }
+}
+// a release build also checks the rules files that live in the project
+tasks.named("gamechiefAdsCheck") { dependsOn("gamechiefAdsValidateRules") }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Layout lint: ./gradlew :app:gamechiefAdsLayoutLint  (also runs inside gamechiefAdsCheck; warnings, errors with -PgamechiefAdsStrict)
+// Reads src/main/res/layout*/*.xml and finds the layout mistakes that cost ad revenue or policy trouble:
+//   1. two or more ad frames (tag gads_*) in ONE layout        -> only one banner per screen is allowed to be safe
+//   2. an ad frame with a fixed dp height                      -> clipped or empty ads; use wrap_content
+//   3. an ad frame that sits on top of content (FrameLayout / RelativeLayout parent, bottom aligned, with other children)
+//      -> a banner over a button or text is an accidental-click policy problem
+// ---------------------------------------------------------------------------------------------------------------------
+def gcaLayoutProblems = { File xml, String rel ->
+    def out = []
+    def root
+    try { root = new groovy.xml.XmlSlurper(false, false).parse(xml) } catch (Throwable t) { return out }
+    def ns = "http://schemas.android.com/apk/res/android"
+    def attr = { node, name -> node.attributes().find { k, v -> k == "android:${name}" || k == "{${ns}}${name}" || k == name }?.value }
+    def isAd = { node -> (attr(node, "tag") ?: "").toString().startsWith("gads_") && !(attr(node, "tag").toString().startsWith("gads_splash_")) }
+    def ads = root.'**'.findAll { isAd(it) }
+    if (ads.size() > 1) out << "${rel}: ${ads.size()} ad frames in one layout (${ads.collect { attr(it, 'tag') }.join(', ')}). Keep one banner per screen."
+    ads.each { a ->
+        def h = attr(a, "layout_height")?.toString()
+        if (h && h ==~ /\d+(\.\d+)?(dp|dip|px)/) out << "${rel}: ad frame (${attr(a, 'tag')}) has a fixed height ${h}. Use wrap_content so the ad can size itself."
+    }
+    root.'**'.findAll { it.children().size() > 1 && (it.name() == "FrameLayout" || it.name() == "RelativeLayout") }.each { parent ->
+        parent.children().findAll { isAd(it) }.each { a ->
+            def g = (attr(a, "layout_gravity") ?: "").toString()
+            def rel2 = attr(a, "layout_alignParentBottom")?.toString() == "true" || g.contains("bottom")
+            def top = (attr(a, "layout_gravity") ?: "").toString().contains("top") || attr(a, "layout_alignParentTop")?.toString() == "true"
+            if ((rel2 || top) && parent.children().any { c -> !c.is(a) && !isAd(c) && attr(c, "layout_above") == null && attr(c, "layout_below") == null })
+                out << "${rel}: ad frame (${attr(a, 'tag')}) is pinned to the ${rel2 ? 'bottom' : 'top'} of a ${parent.name()} that also holds other views, so it may cover content. Put it in a vertical LinearLayout or ConstraintLayout under the content."
+        }
+    }
+    return out
+}
+tasks.register("gamechiefAdsLayoutLint") {
+    group = "verification"
+    description = "GamechiefAds: finds two ad frames on one screen, ad frames with a fixed height, and banners over content."
+    notCompatibleWithConfigurationCache("scans the project files")
+    doLast {
+        def strict = project.hasProperty("gamechiefAdsStrict")
+        def problems = []
+        fileTree(dir: "src/main/res", include: "layout*/*.xml").each { f -> problems.addAll(gcaLayoutProblems(f, projectDir.toPath().relativize(f.toPath()).toString().replace("\\", "/"))) }
+        problems.each { println("gamechiefAdsLayoutLint ${strict ? 'ERROR' : 'WARNING'}: ${it}") }
+        if (problems.isEmpty()) println("gamechiefAdsLayoutLint: OK")
+        else if (strict) throw new GradleException("The layouts have ${problems.size()} ad placement problem(s).")
+    }
+}
+tasks.named("gamechiefAdsCheck") { dependsOn("gamechiefAdsLayoutLint") }

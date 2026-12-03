@@ -61,6 +61,9 @@ class NativeAdTemplateView @JvmOverloads constructor(
 
     var listener: Listener? = null
 
+    /** true: the ad stays when the view is detached (an exit dialog closed and opened again). The owner calls [destroy] (the library does it when the activity is destroyed). */
+    var keepOnDetach: Boolean = false
+
     private var ad: NativeAd? = null
     private var handle: AdRequestHandle? = null
     private var content: NativeAdView? = null
@@ -143,8 +146,10 @@ class NativeAdTemplateView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        AdLog.d("native-ui") { "${placement ?: "(bound)"}: detached -> destroy" }
-        destroy()
+        if (!keepOnDetach) {
+            AdLog.d("native-ui") { "${placement ?: "(bound)"}: detached -> destroy" }
+            destroy()
+        }
         super.onDetachedFromWindow()
     }
 

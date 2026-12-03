@@ -188,6 +188,8 @@ The first line is the adapter status after init, the second shows who served eac
 An adapter missing from the first line was not initialised (wrong version, missing exclude, or not in the AdMob group).
 Not verified against real adapters yet: the emulator test used Google's test ids only.
 
+Migrating an app that already has adapters? Per-network notes (what to delete, what to watch): [MEDIATION.md](MEDIATION.md).
+
 
 ## 11. Remote Config (built in)
 
@@ -255,6 +257,79 @@ Details and examples: USE_CASES recipes 4b and 4c.
 | `GamechiefAds.showDebugPanel(activity)` | **Debug builds only** (does nothing in release): a bottom sheet over the current screen with 4 tabs. **Logs** (live library trace, Copy and Clear), **Setup** (the setup check), **Config** (current rules: units, switches, double, sizes, and a box to apply a rules JSON like Firebase would send) and **Test** (a button for every banner, native, interstitial, double, rewarded, full-screen native and splash ad, plus premium and test mode switches). Call it from a long press or a hidden button. |
 | **Shake** | Debug builds only, nothing to call: shaking the phone opens the same panel. Firebase boolean `debugShakeEnabled` (default true) or `.debugShake(false)` turns it off. Release builds register no sensor. |
 | `GamechiefAds.openQaScreen(activity)` | **Debug builds only:** the same panel as a full screen for QA. |
+
+**What the Test tab does (debug builds):**
+
+- **Conditions:** Normal, No fill (every request finds no ad, like offline) and Slow 8 s (every request waits 8 s, to see the time limits and the loading dialog). They apply to every ad until you set Normal again. API: `GamechiefAds.setDebugFault(DebugFault.NO_FILL)`; ignored in release builds.
+- **Reset pacing:** forgets the gap, the screen and click counters, the quiet time after an app open and the no-fill waits, so the next random interstitial is due now (`GamechiefAds.debugResetPacing()`). The **Config** tab shows this state live (updates every second): premium, ad showing, last ad, counters, waits.
+- **Whole flows in one tap:** the splash (large banner, Start button with the `gads_splash_*` tags, ad, next screen once), the intro (your pages, small native, full-screen ad pages from Firebase, a request counter that must not grow while swiping) and the exit dialog (its ad is requested first and the dialog opens 3 s later, like onCreate then Back: it must already show its ad; banner, or a medium native when Firebase `exitDialogAdType` is `native`).
+- **Health tab:** per placement and per ad unit: requests, how many were filled, the average load time and the last time; a unit with 5+ requests and under 30% fill is marked WEAK (move it down the floors or replace it). The numbers live in memory for this session only, nothing is sent anywhere (`GamechiefAds.debugHealth()`).
+- **Run all banners and natives:** loads each one in turn and lists `OK` / `FAIL`, the time it took and the reason. **Run the full-screen tour:** random interstitial, rewarded, full-screen native and splash ad one after the other (you close each ad), with the same result list. Every button of the Test tab also writes its result into that list.
+
+**Test consent (GDPR) without travelling:** debug panel (or QA screen) > **Test** > *Consent*. **Region: EEA** makes the next consent run act as if the phone is in the EU (this device is registered as a UMP test device for you), **Forget consent and run the form NOW** shows the real form, **Region: the real one** puts it back, **Show consent status** prints the state. The result appears in the **Logs** tab. In code (debug builds only): `GamechiefAds.setDebugConsent(DebugConsent.EEA)`, `debugRunConsent(activity)`, `debugConsentStatus(activity)`.
+
+## 14d. Splash without code, release check, agent rules
+
+- **Splash:** tag a Start button `gads_splash_button`, a ProgressBar `gads_splash_loading` and the banner container `gads_splash_banner`, then `GamechiefAds.loadSplashAd(this, () -> startActivity(...))`. The button is disabled until the ad is ready (or there is none), the ad shows on tap, your code runs once. Without a tagged button the ad shows as soon as it is ready. Inside a Fragment or dialog: `loadSplashAd(activity, rootView, runnable)`.
+- **Release check:** copy [gamechiefads-check.gradle](gamechiefads-check.gradle) next to your app `build.gradle` and add `apply from: "gamechiefads-check.gradle"` (Kotlin DSL: `apply(from = "gamechiefads-check.gradle")`). `./gradlew :app:gamechiefAdsCheck` runs by itself before every release build and stops it for: the old `play-services-ads` in the release app, no `APPLICATION_ID` meta-data in the manifest, Google's sample app id in the manifest, a placeholder ad id (`XXXX`, `YOUR_...`). The **unit list**: when a file `gamechiefads-units.txt` is next to `build.gradle` (one AdMob id per line, `#` comments), every real id found in the sources must be in it, so a typo or an id of another app can never ship (listed but unused = warning; `-PgamechiefAdsRequireUnitList=true` makes a missing file an error). Google TEST unit ids in `src/main` are a warning (fine behind a `BuildConfig.DEBUG` switch); `-PgamechiefAdsStrict=true` turns warnings into errors, `-PgamechiefAdsSkipCheck=true` skips it once.
+- **Layout lint:** `./gradlew :app:gamechiefAdsLayoutLint` (also part of `gamechiefAdsCheck`) reads `res/layout*/*.xml` and warns about: two ad frames (`gads_*` tags) in one layout, an ad frame with a fixed `dp` height (use `wrap_content`), and a banner pinned to the top/bottom of a `FrameLayout`/`RelativeLayout` that also holds other views (it may cover a button: policy risk). `-PgamechiefAdsStrict=true` turns the warnings into errors.
+- **Audit an OLD app before you migrate:** `java docs/GamechiefAdsAudit.java /path/to/app` (JDK only, read only) writes `gamechiefads-audit.md`: a table of file, line, what it is and the action (remove / replace / keep) for old ads dependencies, manifest entries, ad code, ad layouts and proguard rules, plus the old ad unit ids and the screens that show ads.
+- **CI:** copy [ci/gamechiefads-ci.yml](ci/gamechiefads-ci.yml) to `.github/workflows/` of your app: every pull request compiles, runs the tests and the strict ads check (the same task as the release build).
+- **Agent rules:** copy [starter/AGENT_RULES.md](starter/AGENT_RULES.md) into your app as `AGENTS.md` or `GEMINI.md`, so Gemini in Android Studio, Claude Code or Codex read the integration guide ([adsIntegrationSkills.md](../adsIntegrationSkills.md)) before they touch ads.
+
+- **Exit dialog:** see section 14e (the library has no dialog of its own: you keep your dialog, one `FrameLayout` in it gets the ad, requested in `onCreate`).
+- **Check the rules JSON before you publish it:** `./gradlew :app:gamechiefAdsValidateRules` (same script as the release check) reads every `gamechief_ads_config*.json` and the `gamechief_ads_config` parameter of a `remoteconfig.template.json`, or `-PrulesFile=path.json`. The app ignores a wrong key quietly; the task reports a typo (`everyNCall` -> "Did you mean everyNCalls?"), a text instead of a boolean or number, a wrong banner type, an unknown slot name. In code: `GamechiefAds.validateRules(json)`; the debug panel's **Apply rules JSON** shows the same result. It runs inside `gamechiefAdsCheck` too.
+- **Scaffold for a new app:** from your project root run `java docs/GamechiefAdsInit.java` (a JDK is enough, nothing to install). It asks the checklist questions (or `--answers gamechiefads-answers.properties --yes`), then writes `AppAdsControllerNew.java` with only the units you gave (`later` = placeholder ids that the release check refuses to ship), adds `android:name` and the AdMob app id to the manifest, copies the release check and adds its apply line, and writes `AGENTS.md`. `--screens` also copies the starter splash, language and intro screens. It never overwrites a file of yours and only prints the dependency lines (build files differ too much to edit blindly).
+
+## 14e. The easy way: exit dialog, bottom navigation, automatic banner, limits
+
+Each recipe is a few lines. None of them needs a decision about single/double or banner/native in code: Firebase decides.
+
+### Exit dialog with its ad (preloaded)
+
+The library has **no exit dialog**. You keep (or build) your own dialog; the library only fills one `FrameLayout` in it. One rule: **request the ad in `onCreate`, show the dialog on Back.** The dialog then opens with its ad already inside, and it never loads anything while the user waits.
+
+1. Your dialog layout needs a `FrameLayout` for the ad ([starter/res/layout/dialog_exit.xml](starter/res/layout/dialog_exit.xml) is a ready one):
+```xml
+<FrameLayout android:id="@+id/exitAdFrame" android:layout_width="match_parent" android:layout_height="wrap_content" />
+```
+2. `onCreate` of the home screen (build the dialog, request the ad, keep the dialog in a field):
+```java
+View exitView = LayoutInflater.from(this).inflate(R.layout.dialog_exit, null);
+GamechiefAds.loadExitDialogAd(exitView.findViewById(R.id.exitAdFrame));   // the ad is requested NOW
+exitDialog = new AlertDialog.Builder(this).setView(exitView).create();
+```
+3. Back: `exitDialog.show();` (nothing else). Stay then Back again shows the same ad again.
+
+Which ad? Firebase `exitDialogAdType`: `banner` (default, a medium rectangle from `exitBannerUnits(...)`) or `native` (a medium native from `.nativeAd("exit_native").units(...)`, it borrows other native units when it has none). Change it any time in Firebase: no app update. No ad (premium, no fill, ads off) = the ad box disappears and the dialog is just smaller. The ad is freed when the activity is destroyed. Looking at it with the debug panel: Test tab > **Exit dialog flow**.
+
+### Bottom navigation: `NavAds`
+
+Instead of `bottomNav.setOnItemSelectedListener(...)` write the same listener inside `NavAds.attach`:
+```java
+NavAds.attach(bottomNav, item -> { showTab(item.getItemId()); return true; });
+```
+Your listener runs first and alone decides if the tab changes (its answer is returned untouched, so navigation can never be disturbed). Only when it said yes, the library gets one `loadRandomInterstitialAd` call, which decides if an ad is due (min gap, every N calls, premium, never two ads at once). Most taps show nothing. Needs the Material library (an app with a bottom bar has it).
+
+If the screen extends `AdsActivity` (ui module) call the shorter `attachNavAds(bottomNav, listener)` instead; it does the same. The sample app has a working bottom-bar screen: `NavBarActivity` (open it from the sample main screen, it also shows the preloaded exit dialog ad).
+
+### A banner on every screen with no XML: `autoBanner`
+
+```java
+AdsConfig.builder() ... .autoBanner(true).autoBannerExclude("VideoPlayerActivity", "CameraActivity") ...
+```
+or Firebase `autoBannerEnable` = true (JSON: `"autoBanner": true`, `"autoBannerExclude": [...]`). When a screen comes to the front, its content is moved into a vertical layout with the banner **below** it, so the banner never covers a button. It uses the normal banner slot (floors, type, premium hiding, shimmer). It skips: excluded screens (simple or full class name), screens that already have a banner tag, and screens of libraries (Google, AndroidX). Off by default.
+
+### Limits for a busy app
+
+```java
+.maxAdsPerHour(6).maxAdsPerDay(40)           // in the config, or Firebase maxInterstitialsPerHour / maxInterstitialsPerDay
+```
+Counts every full-screen ad shown (also splash and app open) in the last hour and the last 24 hours (kept across restarts). At the limit the **random interstitial** is skipped (automatic and button), other ads are not affected. `0` = no limit (default). The Config tab of the debug panel shows `ads per hour/day shown` live.
+
+### Safety net: the unit list
+
+Put every AdMob id of the app in `gamechiefads-units.txt` next to `app/build.gradle`. `./gradlew assembleRelease` then stops when the code uses an id that is not in the list. See 14d.
 
 A copy-paste starter with a complete small flow is in [starter/](starter/README.md). The sample app has a "QA tools" screen.
 

@@ -25,9 +25,13 @@ internal object RemoteOverrides {
         val noAd = if (root.has("noAdMessage")) root.optString("noAdMessage").takeIf { it.isNotBlank() } else base.noAdMessage
         val quiet = (root.opt("quietSecondsAfterAppOpen") as? Number)?.toInt()?.takeIf { it >= 0 } ?: base.quietSecondsAfterAppOpen
         return base.copy(
+            maxAdsPerHour = (root.opt("maxAdsPerHour") as? Number)?.toInt()?.takeIf { it >= 0 } ?: base.maxAdsPerHour,
+            maxAdsPerDay = (root.opt("maxAdsPerDay") as? Number)?.toInt()?.takeIf { it >= 0 } ?: base.maxAdsPerDay,
             placements = merged, loaderTitle = title, loaderMessage = message,
             enabled = if (root.opt("enabled") is Boolean) allEnabled else base.enabled, // a layer without the key keeps the earlier answer
             noAdMessage = noAd, quietSecondsAfterAppOpen = quiet,
+            autoBanner = if (root.opt("autoBanner") is Boolean) root.getBoolean("autoBanner") else base.autoBanner,
+            autoBannerExclude = stringList(root.optJSONArray("autoBannerExclude"))?.toSet() ?: base.autoBannerExclude,
             tagBanners = if (root.opt("tagBanners") is Boolean) root.getBoolean("tagBanners") else base.tagBanners,
             nativeUnitFallback = if (root.opt("nativeUnitFallback") is Boolean) root.getBoolean("nativeUnitFallback") else base.nativeUnitFallback,
         )

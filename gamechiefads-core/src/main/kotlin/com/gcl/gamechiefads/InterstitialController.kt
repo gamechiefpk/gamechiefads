@@ -54,6 +54,13 @@ internal class InterstitialController(
 
     private var callsSinceAd = 0
 
+    /** QA: the next click on the random interstitial counts as the Nth (it is due, if the gap allows). */
+    fun makeNextClickDue() {
+        callsSinceAd = ((config().placement(Placements.RANDOM)?.everyNCalls ?: 1) - 1).coerceAtLeast(0)
+    }
+
+    fun clicksSinceAd(): Int = callsSinceAd
+
     /**
      * "Random" interstitial for clicks: the app calls this on a click, the library decides (premium, ad showing, excluded
      * screen, min gap, every N calls). Not allowed = nothing happens and the listener gets onNotShown + onComplete(false).
@@ -72,7 +79,7 @@ internal class InterstitialController(
             return
         }
         callsSinceAd++
-        val decision = AdPolicy.evaluateClick(p, state.context(clock(), activity.javaClass.name, config().quietSecondsAfterAppOpen * 1000L), callsSinceAd)
+        val decision = AdPolicy.evaluateClick(p, state.context(clock(), activity.javaClass.name, config().quietSecondsAfterAppOpen * 1000L, config().maxAdsPerHour, config().maxAdsPerDay), callsSinceAd)
         AdLog.d("random") { "click on ${activity.javaClass.simpleName}: $decision (call $callsSinceAd/${p.everyNCalls}, gap=${p.minGapSeconds}s, double=$double)" }
         if (decision != Decision.ALLOW) {
             events.onFinished(false, decision.name)

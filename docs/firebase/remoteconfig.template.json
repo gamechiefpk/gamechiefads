@@ -139,6 +139,13 @@
       },
       "valueType": "BOOLEAN",
       "description": "debug builds only: shake opens the debug panel"
+    },
+    "exitDialogAdType": {
+      "defaultValue": {
+        "value": "banner"
+      },
+      "valueType": "STRING",
+      "description": "banner or native: the ad GamechiefAds.loadExitDialogAd puts in your exit dialog (native = medium native from the exit_native spot)"
     }
   }
 }

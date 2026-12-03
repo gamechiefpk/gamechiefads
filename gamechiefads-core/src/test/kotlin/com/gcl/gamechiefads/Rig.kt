@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 
 /** Wires the real controllers to fakes: no SDK, no Android, virtual time via the given scope. */
 internal class Rig(scope: CoroutineScope, var config: AdsConfig, var gateReady: Boolean = true) {
+    var fault = DebugFault.NONE
     var now = 1_000_000L
     val state = AdState()
     val activity = TestActivity()
@@ -23,7 +24,7 @@ internal class Rig(scope: CoroutineScope, var config: AdsConfig, var gateReady: 
 
     val pool = AdPool(clock = { now })
     val appOpenPool = AdPool(clock = { now })
-    private val pipeline = AdLoadPipeline({ config }, { gateReady }, debug = false)
+    private val pipeline = AdLoadPipeline({ config }, { gateReady }, debug = false, fault = { fault })
     private val shower = FullScreenShower(state, { now }, scope)
 
     val interstitial = InterstitialController(

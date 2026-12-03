@@ -13,7 +13,7 @@ Every call is safe: no ad is just "no ad", never a crash or a stuck screen.
 ## 1. Put all your ad units in one place (Application)
 
 ```java
-public class MyApp extends Application {
+public class AppAdsControllerNew extends Application {
     @Override public void onCreate() {
         super.onCreate();
         GamechiefAds.init(this, AdsConfig.builder()

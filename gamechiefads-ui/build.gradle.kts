@@ -39,6 +39,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     api("androidx.appcompat:appcompat:1.8.0") // AdsActivity extends AppCompatActivity
     api("androidx.viewpager2:viewpager2:1.1.0") // IntroPager
+    compileOnly("com.google.android.material:material:1.12.0") // NavAds (BottomNavigationView): only needed in apps that call it, and those have material already
 }
 
 publishing {

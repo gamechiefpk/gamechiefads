@@ -3,41 +3,22 @@ package com.gcl.gamechiefads.sample;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.Button;
-import android.widget.TextView;
 
 import com.gcl.gamechiefads.GamechiefAds;
-import com.gcl.gamechiefads.SplashAds;
 
+/**
+ * The whole splash, as the integration guide wants it: the layout has a banner FrameLayout (tag gads_splash_banner), a ProgressBar
+ * (tag gads_splash_loading) and a Start button (tag gads_splash_button). The library fills the banner, keeps the button disabled until the
+ * ad is ready, shows the ad on tap and calls the lambda ONCE, with or without an ad. Which ad (app open or interstitial) and double: Firebase.
+ */
 public class SplashActivity extends Activity {
-    private boolean navigated;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_splash);
-        TextView status = findViewById(R.id.status);
-        Button start = findViewById(R.id.start);
-
-        // large banner at the bottom of the splash, in parallel with the splash ad
-        GamechiefAds.loadSplashBannerAd(findViewById(R.id.splashBanner));
-
-        // consent -> init -> waterfall -> timeout. Called once, with or without an ad.
-        GamechiefAds.loadSplashAppOpenAd(this, true, (SplashAds ads) -> {
-            status.setText(ads.hasAd() ? "Ad ready" : "No ad (premium, offline, consent denied or timeout)");
-            start.setVisibility(android.view.View.VISIBLE);
-            start.setOnClickListener(v -> {
-                start.setEnabled(false);
-                // first ad, then the second only after the first closed; onDone runs once
-                ads.show(this, this::goHome);
-            });
+        GamechiefAds.loadSplashAd(this, () -> {
+            startActivity(new Intent(this, MainActivity.class));
+            finish();
         });
-    }
-
-    private void goHome() {
-        if (navigated) return;
-        navigated = true;
-        startActivity(new Intent(this, MainActivity.class));
-        finish();
     }
 }

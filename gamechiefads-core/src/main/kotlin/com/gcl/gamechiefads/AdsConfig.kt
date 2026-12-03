@@ -47,12 +47,20 @@ data class AdsConfig(
     val noAdMessageMs: Long = DEFAULT_NO_AD_MESSAGE_MS,
     /** After an app-open ad is CLOSED, interstitials stay quiet this many seconds (default 30). 0 = no quiet time. */
     val quietSecondsAfterAppOpen: Int = DEFAULT_QUIET_AFTER_APP_OPEN_SECONDS,
+    /** The random interstitial is skipped once this many full-screen ads were shown in the last hour (0 = no limit). Firebase `maxInterstitialsPerHour`. */
+    val maxAdsPerHour: Int = 0,
+    /** Same for the last 24 hours. Firebase `maxInterstitialsPerDay`. */
+    val maxAdsPerDay: Int = 0,
     /** https address of ONE shared rules file (same JSON as Remote Config) read by all your apps. Null = not used. */
     val remoteConfigUrl: String? = null,
     /** How often the shared file is fetched (default 3600 s). */
     val remoteConfigUrlIntervalSeconds: Long = DEFAULT_REMOTE_INTERVAL_SECONDS,
     /** FrameLayouts tagged gads_banner / gads_exit_banner / ... in the layout XML are filled by the library when the screen opens. */
     val tagBanners: Boolean = true,
+    /** The library adds a banner at the bottom of every screen by itself (no XML, no call). Off by default: turn it on with .autoBanner(true) or Firebase `autoBannerEnable`. */
+    val autoBanner: Boolean = false,
+    /** Screens that get no automatic banner: simple or full class names. A screen with a banner tag of its own never gets a second one. */
+    val autoBannerExclude: Set<String> = emptySet(),
     /** DEBUG BUILDS ONLY: shaking the phone opens the debug panel. Firebase `debugShakeEnabled` (default true) can switch it off. Never active in a release build. */
     val debugShake: Boolean = true,
 ) {
@@ -89,11 +97,15 @@ data class AdsConfig(
         private var noAdMessage: String? = DEFAULT_NO_AD_MESSAGE
         private var noAdMessageMs = DEFAULT_NO_AD_MESSAGE_MS
         private var quietSecondsAfterAppOpen = DEFAULT_QUIET_AFTER_APP_OPEN_SECONDS
+        private var maxAdsPerHour = 0
+        private var maxAdsPerDay = 0
         private var remoteConfigUrl: String? = null
         private var remoteConfigUrlIntervalSeconds = DEFAULT_REMOTE_INTERVAL_SECONDS
         private var fallbackToLoad = false
         private var autoRefill = false
         private var tagBanners = true
+        private var autoBanner = false
+        private var autoBannerExclude: Set<String> = emptySet()
         private var nativeUnitFallback = true
         private var debugShake = true
         private var defaultBannerType: BannerType? = null
@@ -223,6 +235,10 @@ data class AdsConfig(
         fun noAdMessageMs(ms: Long) = apply { noAdMessageMs = ms.coerceIn(0, 10_000) }
         /** After an app-open ad is closed, no interstitial (random, custom, splash excluded) for this many seconds (default 30). */
         fun quietSecondsAfterAppOpen(seconds: Int) = apply { quietSecondsAfterAppOpen = seconds.coerceAtLeast(0) }
+        /** Most full-screen ads shown per hour before the random interstitial is skipped (0 = no limit). Firebase `maxInterstitialsPerHour` changes it. */
+        fun maxAdsPerHour(count: Int) = apply { maxAdsPerHour = count.coerceAtLeast(0) }
+        /** Most full-screen ads shown per 24 hours before the random interstitial is skipped (0 = no limit). Firebase `maxInterstitialsPerDay` changes it. */
+        fun maxAdsPerDay(count: Int) = apply { maxAdsPerDay = count.coerceAtLeast(0) }
         /**
          * ONE shared rules file for ALL your apps (https only), for example a JSON file in your GitHub repo. Same JSON as Remote
          * Config. Change the file and every app picks it up, with no app update. Layers, lowest first: your config, this file,
@@ -246,6 +262,10 @@ data class AdsConfig(
         fun remoteFetchIntervalSeconds(seconds: Long) = apply { remoteFetchIntervalSeconds = seconds.coerceAtLeast(0) }
         /** Automatic banners from layout tags (android:tag="gads_banner" ...). Default on; false = only the load methods fill banners. */
         fun tagBanners(value: Boolean) = apply { tagBanners = value }
+        /** true: every screen gets a banner at its bottom with no XML and no call (the normal banner slot). Exclude screens with [autoBannerExclude]. Default false. */
+        fun autoBanner(value: Boolean) = apply { autoBanner = value }
+        /** Screens without the automatic banner (simple or full class names, e.g. "VideoPlayerActivity"). Splash screens with their own banner tag need no entry. */
+        fun autoBannerExclude(vararg screens: String) = apply { autoBannerExclude = screens.toSet() }
         /** Default true: a native spot without units of its own borrows the units of another native spot you declared. false = it shows nothing. */
         fun nativeUnitFallback(value: Boolean) = apply { nativeUnitFallback = value }
         /** Debug builds only: shake the phone to open the debug panel (default true). Also switchable from Firebase with the boolean `debugShakeEnabled`. */
@@ -274,9 +294,9 @@ data class AdsConfig(
                 loaderTitle = loaderTitle, loaderMessage = loaderMessage,
                 remoteDefaults = remoteDefaults.toMap(), remoteFetchIntervalSeconds = remoteFetchIntervalSeconds, remoteSource = remoteSource,
                 noFillRetrySeconds = noFillRetrySeconds, noAdMessage = noAdMessage, noAdMessageMs = noAdMessageMs,
-                quietSecondsAfterAppOpen = quietSecondsAfterAppOpen,
+                quietSecondsAfterAppOpen = quietSecondsAfterAppOpen, maxAdsPerHour = maxAdsPerHour, maxAdsPerDay = maxAdsPerDay,
                 remoteConfigUrl = remoteConfigUrl, remoteConfigUrlIntervalSeconds = remoteConfigUrlIntervalSeconds,
-                tagBanners = tagBanners,
+                tagBanners = tagBanners, autoBanner = autoBanner, autoBannerExclude = autoBannerExclude,
                 nativeUnitFallback = nativeUnitFallback,
                 debugShake = debugShake,
             )

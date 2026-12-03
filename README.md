@@ -16,7 +16,7 @@ dependencyResolutionManagement {
 }
 ```
 
-App `build.gradle` (replace `TAG` with the latest release tag, e.g. `v1.0.5`):
+App `build.gradle` (replace `TAG` with the latest release tag, e.g. `v1.0.6`):
 
 ```groovy
 dependencies {
@@ -51,3 +51,5 @@ Remove `com.google.android.gms:play-services-ads` from your app. Then see [docs/
 
 Recipes for common cases: [docs/USE_CASES.md](docs/USE_CASES.md).
 Copy-paste starter (a small complete flow): [docs/starter](docs/starter/README.md).
+
+Migrating an old app with an AI agent: see [adsIntegrationSkills.md](adsIntegrationSkills.md).

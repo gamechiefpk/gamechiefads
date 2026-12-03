@@ -17,6 +17,7 @@ A parameter you do not publish (or leave empty) is "not set": the app's own sett
 
 | Key | Type | Meaning |
 |---|---|---|
+| `exitDialogAdType` | text | `banner` (default) or `native`: the ad `GamechiefAds.loadExitDialogAd(frameLayout)` puts in your exit dialog (requested in `onCreate`; native = a medium native from the `exit_native` spot) |
 | `splashType` | text | `appopen` or `interstitial`: which ad `GamechiefAds.loadSplashAd(...)` shows |
 | `splashDoubleEnable` | bool | double ad on the splash. Your value is the master both ways, even over the code |
 | `splashBannerAd` | bool | the splash banner on or off (default true) |
@@ -32,8 +33,12 @@ A parameter you do not publish (or leave empty) is "not set": the app's own sett
 | `randomClickTimeGap` | number | seconds between two random interstitials |
 | `randomClickAdAutoEnable` | bool | the automatic random interstitial over new screens |
 | `rewardedAdEnable` | bool | rewarded ads on or off |
+| `maxInterstitialsPerHour`, `maxInterstitialsPerDay` | number | limits: the random interstitial is skipped once this many full-screen ads were shown in the last hour / 24 hours (0 = no limit) |
+| `autoBannerEnable` | bool | a banner at the bottom of every screen with no XML (`.autoBanner(true)` in code; screens to skip: `.autoBannerExclude(...)`) |
 | `enableNativeInScroll`, `positionOfAdAt`, `scrollNativeAdType` | bool, number, text | the ONE native ad of `NativeAdAdapter` in a RecyclerView (switch, row, size) |
 | `debugShakeEnabled` | bool | debug builds only: shake opens the debug panel |
+
+`maxInterstitialsPerHour`, `maxInterstitialsPerDay` and `autoBannerEnable` are NOT in the template on purpose: a published value always wins over the code, so a default there would override what the app sets itself. Add them in the Firebase console only when you want to control them remotely.
 
 The template contains the defaults. Publishing it as it is also makes `randomClickAdInterval` 3 and `randomClickTimeGap` 30 for every app that reads the project.
 

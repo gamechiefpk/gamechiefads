@@ -3,6 +3,7 @@ package com.gcl.gamechiefads
 import android.app.Activity
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -14,6 +15,10 @@ internal class AdLoadPipeline(
     private val ready: suspend (Activity?) -> Boolean,
     private val debug: Boolean,
     private val floors: FloorPolicy = FloorPolicy { System.currentTimeMillis() },
+    /** QA fault (debug builds only): see [DebugFault]. */
+    private val fault: () -> DebugFault = { DebugFault.NONE },
+    /** Fill and speed per placement and unit (debug panel, Health tab). Null = not kept. */
+    private val stats: AdStats? = null,
     /** QA test mode: Google test unit ids for every request, in any build (GamechiefAds.setTestMode). */
     private val forceTestIds: () -> Boolean = { false },
 ) {
@@ -43,8 +48,19 @@ internal class AdLoadPipeline(
             discard = discard,
             onTier = { unit, ok -> floors.record(p, unit, ok) },
         ) { unit ->
-            source(unit).also { AdLog.d("pipeline") { "${p.name}: $unit -> ${if (it != null) "loaded" else "no ad"}" } }
+            val tu = System.nanoTime()
+            var got = false
+            try {
+                when (fault()) {
+                    DebugFault.NO_FILL -> { delay(NO_FILL_DELAY_MS); null }
+                    DebugFault.SLOW -> { delay(SLOW_DELAY_MS); source(unit) }
+                    DebugFault.NONE -> source(unit)
+                }.also { got = it != null; AdLog.d("pipeline") { "${p.name}: $unit -> ${if (it != null) "loaded" else "no ad"}" } }
+            } finally {
+                stats?.recordUnit(p.name, unit, got, (System.nanoTime() - tu) / 1_000_000) // too slow (cancelled by the tier timeout) counts as a miss
+            }
         }
+        stats?.recordPass(p.name, hit != null, (System.nanoTime() - t0) / 1_000_000)
         AdLog.d("pipeline") { "${p.name}: ${if (hit != null) "ad ready" else "no ad"} after ${(System.nanoTime() - t0) / 1_000_000}ms" }
         return hit
     }
@@ -77,5 +93,7 @@ internal class AdLoadPipeline(
     companion object {
         /** Small fixed wait for the second ad of a double after the first arrived: better odds of a real double, never a long delay. */
         const val SECOND_AD_GRACE_MS = 1_500L
+        const val NO_FILL_DELAY_MS = 300L
+        const val SLOW_DELAY_MS = 8_000L
     }
 }

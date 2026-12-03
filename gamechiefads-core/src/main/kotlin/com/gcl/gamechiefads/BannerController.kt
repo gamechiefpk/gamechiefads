@@ -26,11 +26,11 @@ internal class BannerController(
     private val live = ArrayList<WeakReference<FrameLayout>>()
 
     /** [forceType] ignores the placement's configured type (loadSplashBannerAd always uses LARGE_BANNER). */
-    fun attach(container: FrameLayout, name: String, listener: BannerListener? = null, forceType: BannerType? = null, flooring: Boolean = true) {
+    fun attach(container: FrameLayout, name: String, listener: BannerListener? = null, forceType: BannerType? = null, flooring: Boolean = true, preloaded: Boolean = false) {
         val p = config().placement(name)?.takeIf { config().enabled }
             ?.let { if (forceType != null) it.copy(bannerType = forceType) else it }
             ?.let { if (!flooring) it.copy(flooring = false) else it } // no floors = one request, to the last unit
-        attachPlacement(container, name, p, listener)
+        attachPlacement(container, name, p, listener, preloaded)
     }
 
     /** One ad unit, one type, no floors, no config entry: full control from the call site. */
@@ -41,7 +41,11 @@ internal class BannerController(
         attachPlacement(container, "custom_banner", p, listener)
     }
 
-    private fun attachPlacement(container: FrameLayout, name: String, p: PlacementConfig?, listener: BannerListener?) {
+    /**
+     * [preloaded]: the container is not on screen yet (for example the ad box of a dialog that is shown later). The ad is kept when the container
+     * is not attached or later detached (a dialog closed and opened again), and freed when the activity is destroyed.
+     */
+    private fun attachPlacement(container: FrameLayout, name: String, p: PlacementConfig?, listener: BannerListener?, preloaded: Boolean = false) {
         if (p == null || !p.enabled || state.premium.value) {
             AdLog.d("banner") { "$name: not loaded (known=${p != null}, enabled=${p?.enabled}, premium=${state.premium.value})" }
             clear(container)
@@ -60,7 +64,7 @@ internal class BannerController(
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val banner = pipeline.load(p, ctx as? Activity ?: screens.current, { unit -> load(ctx, unit, widthDp, p.bannerType) }) { it.destroy() }
-                if (banner == null || !container.isAttachedToWindow || state.premium.value) {
+                if (banner == null || (!preloaded && !container.isAttachedToWindow) || state.premium.value) {
                     AdLog.d("banner") { "$name: dropped (loaded=${banner != null}, attached=${container.isAttachedToWindow}, premium=${state.premium.value})" }
                     banner?.destroy()
                     runCatching { placeholder()?.remove(container) }
@@ -88,6 +92,10 @@ internal class BannerController(
         }
         container.setTag(TAG, job) // marks "loading"; replaced by the banner on success
         job.start()
+        if (preloaded) {
+            (ctx as? Activity)?.let { a -> screens.whenDestroyed(a) { job.cancel(); clear(container) } }
+            return // no detach listener: closing and re-opening the dialog must not destroy the ad
+        }
         container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {

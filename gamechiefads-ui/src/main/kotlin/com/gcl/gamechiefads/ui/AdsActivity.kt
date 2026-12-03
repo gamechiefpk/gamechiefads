@@ -31,6 +31,16 @@ open class AdsActivity : AppCompatActivity() {
     /** Banner for the exit screen (the exitBannerUnits slot). */
     protected open fun loadExitBannerAd(container: FrameLayout) = GamechiefAds.loadExitBannerAd(container)
 
+    /** The ad of the exit dialog: call it in onCreate with the FrameLayout of your dialog layout (Firebase `exitDialogAdType` picks banner or native). */
+    protected open fun loadExitDialogAd(container: FrameLayout) = GamechiefAds.loadExitDialogAd(container)
+
+    /**
+     * Bottom navigation with the random interstitial: use it INSTEAD of `nav.setOnItemSelectedListener(...)` in your home screen. Your [listener] runs first and
+     * alone decides if the tab changes; only when it returns true the library gets one random-interstitial call (it decides if an ad is due). Needs Material in the app.
+     */
+    protected open fun attachNavAds(nav: com.google.android.material.navigation.NavigationBarView, listener: com.google.android.material.navigation.NavigationBarView.OnItemSelectedListener) =
+        NavAds.attach(nav, listener)
+
     /** Same as [loadBannerAd], found by view id. Nothing happens if the id is not a FrameLayout of this screen. */
     protected fun loadBannerAd(@IdRes containerId: Int) { findViewById<FrameLayout>(containerId)?.let { loadBannerAd(it) } }
 

@@ -11,4 +11,9 @@ internal data class AdContext(
     /** When the last app-open ad was closed (null = never). Interstitials stay quiet for [quietAfterAppOpenMs] after it. */
     val lastAppOpenClosedAtMs: Long? = null,
     val quietAfterAppOpenMs: Long = 0,
+    /** Full-screen ads shown in the last hour / day and the limits (0 = no limit): see [AdCap]. */
+    val shownLastHour: Int = 0,
+    val shownLastDay: Int = 0,
+    val maxPerHour: Int = 0,
+    val maxPerDay: Int = 0,
 )

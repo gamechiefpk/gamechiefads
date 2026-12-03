@@ -6,7 +6,7 @@ import com.gcl.gamechiefads.AdsConfig;
 import com.gcl.gamechiefads.GamechiefAds;
 
 /** Step 1: ALL your ad units, in one place. Delete the lines of ads you do not use. Debug builds use Google test ads by themselves. */
-public class MyApp extends Application {
+public class AppAdsControllerNew extends Application {
     @Override
     public void onCreate() {
         super.onCreate();

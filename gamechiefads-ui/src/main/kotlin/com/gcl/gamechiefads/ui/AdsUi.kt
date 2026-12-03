@@ -74,6 +74,32 @@ object AdsUi {
         view.load(placement)
     }
 
+    /**
+     * A native loaded BEFORE its container is on screen (the exit dialog, see `GamechiefAds.loadExitDialogAd`): the ad is kept when the container is detached
+     * and attached again, and destroyed when the activity is destroyed. Found by name from the core module.
+     */
+    @JvmStatic
+    fun loadPreloadedNativeAd(container: FrameLayout, placement: String, sizeName: String?) {
+        loadNativeAd(container, placement, NativeSize.fromName(sizeName), NativeStyle.DEFAULT, null)
+        val view = (0 until container.childCount).map { container.getChildAt(it) }.filterIsInstance<NativeAdTemplateView>().firstOrNull() ?: return
+        view.keepOnDetach = true
+        val activity = container.context as? Activity ?: return
+        val app = activity.application
+        app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityDestroyed(a: Activity) {
+                if (a !== activity) return
+                runCatching { view.destroy() }
+                app.unregisterActivityLifecycleCallbacks(this)
+            }
+            override fun onActivityCreated(a: Activity, b: android.os.Bundle?) {}
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) {}
+        })
+    }
+
     /** Same, with a placement object. */
     @JvmStatic
     @JvmOverloads

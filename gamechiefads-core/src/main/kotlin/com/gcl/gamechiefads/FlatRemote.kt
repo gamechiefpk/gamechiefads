@@ -11,6 +11,9 @@ package com.gcl.gamechiefads
  *  randomClickTimeGap (number)        seconds between two random interstitials
  *  randomClickAdAutoEnable (bool)     the automatic random interstitial over new screens
  *  bannerAdType (text)                type of the normal banner
+ *  autoBannerEnable (bool)            the automatic bottom banner on every screen (no XML)
+ *  maxInterstitialsPerHour (number)   most full-screen ads per hour before the random interstitial is skipped (0 = no limit)
+ *  maxInterstitialsPerDay (number)    same per 24 hours
  *  rewardedAdEnable (bool)            rewarded ads on or off
  *  langaugeSelectionNativeType (text) size of the language screen native (also read when spelled languageSelectionNativeType)
  *
@@ -25,6 +28,9 @@ internal object FlatRemote {
     const val RANDOM_GAP = "randomClickTimeGap"
     const val RANDOM_AUTO = "randomClickAdAutoEnable"
     const val BANNER_TYPE = "bannerAdType"
+    const val AUTO_BANNER = "autoBannerEnable"
+    const val MAX_PER_HOUR = "maxInterstitialsPerHour"
+    const val MAX_PER_DAY = "maxInterstitialsPerDay"
     const val REWARDED_ENABLE = "rewardedAdEnable"
     const val LANGUAGE_TYPE = "langaugeSelectionNativeType"
     const val LANGUAGE_TYPE_FIXED = "languageSelectionNativeType"
@@ -66,6 +72,9 @@ internal object FlatRemote {
         }
         v(RANDOM_GAP)?.toDoubleOrNull()?.toInt()?.takeIf { it >= 0 }?.let { n -> edit(Placements.RANDOM) { it.copy(minGapSeconds = n) } }
         bool(v(RANDOM_AUTO))?.let { b -> edit(Placements.RANDOM) { it.copy(autoShow = b) } }
+        bool(v(AUTO_BANNER))?.let { c = c.copy(autoBanner = it) }
+        v(MAX_PER_HOUR)?.toDoubleOrNull()?.toInt()?.takeIf { it >= 0 }?.let { c = c.copy(maxAdsPerHour = it) }
+        v(MAX_PER_DAY)?.toDoubleOrNull()?.toInt()?.takeIf { it >= 0 }?.let { c = c.copy(maxAdsPerDay = it) }
         bannerType(v(BANNER_TYPE))?.let { t -> edit(Placements.BANNER) { it.copy(bannerType = t) } }
         bool(v(REWARDED_ENABLE))?.let { b -> edit(Placements.REWARDED) { it.copy(enabled = b) } }
         (v(LANGUAGE_TYPE_FIXED) ?: v(LANGUAGE_TYPE))?.let { raw ->

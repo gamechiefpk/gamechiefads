@@ -1,0 +1,28 @@
+# GamechiefAds CI for an APP that uses the library.
+# Copy this file to  .github/workflows/gamechiefads-ci.yml  in your app repository.
+# It runs on every pull request and on pushes to main:
+#   1. compiles the debug build
+#   2. runs your unit tests
+#   3. runs the release check (gamechiefAdsCheck: old play-services-ads, app id, placeholder ids, unit list, rules JSON, layout lint)
+# Needs docs/gamechiefads-check.gradle applied in the app (see USAGE.md 14d). Change ":app" if your module has another name.
+name: GamechiefAds CI
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+jobs:
+  ads-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile
+        run: ./gradlew :app:assembleDebug
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest
+      - name: Ads release check (strict: warnings fail the build)
+        run: ./gradlew :app:gamechiefAdsCheck -PgamechiefAdsStrict=true

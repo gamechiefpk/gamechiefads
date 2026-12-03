@@ -54,7 +54,14 @@ internal class ScreenTracker(private val state: AdState) : Application.ActivityL
         if (!isAdActivity(activity) && activity.isChangingConfigurations) configChange = true
     }
 
+    private val destroyActions = java.util.WeakHashMap<Activity, MutableList<() -> Unit>>()
+
+    override fun whenDestroyed(activity: Activity, action: () -> Unit) {
+        destroyActions.getOrPut(activity) { ArrayList() }.add(action)
+    }
+
     override fun onActivityDestroyed(activity: Activity) {
+        destroyActions.remove(activity)?.forEach { runCatching { it() } }
         if (currentRef?.get() === activity) currentRef = null
         if (lastCounted?.get() === activity) lastCounted = null
     }
