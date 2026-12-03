@@ -12,7 +12,7 @@ Every path in this file that starts with `docs/` (or `README.md`) is a file of t
 `https://raw.githubusercontent.com/gamechiefpk/gamechiefads/main/<path>`  (browser view: `https://github.com/gamechiefpk/gamechiefads/blob/main/<path>`).
 Examples: `docs/USAGE.md`, `docs/starter/AppAdsControllerNew.java`, `docs/gamechiefads-check.gradle`, `docs/GamechiefAdsAudit.java`, `docs/GamechiefAdsInit.java`.
 To run a script of the library: download it into a scratch folder OUTSIDE the app (for example `curl -L -o %TEMP%/GamechiefAdsAudit.java <raw url>`), then `java <that file> <app folder>`.
-Use the latest release tag for the dependency: `https://github.com/gamechiefpk/gamechiefads/releases` (the README shows the line).
+**You add every build line yourself; never ask the developer to type or paste a dependency, repository, exclude or plugin line.** Version: read the latest tag from `https://api.github.com/repos/gamechiefpk/gamechiefads/tags` (first entry, like `v1.0.6`); if you cannot reach it, use `v1.0.6`.
 Do not stop after a phase to ask "should I continue?". Ask the developer only where this file says to ask (the checklist, the removal yes, and the device request). Finish with the Phase 7 report: build green, release check OK, device test passed, every check line below ticked.
 
 ```
@@ -127,7 +127,7 @@ Make a commit first (`git commit -am "before GamechiefAds"` on a new branch). Th
 
 ### Step 1: repositories, dependency, manifest
 
-Copy the exact lines from [README.md](README.md): the JitPack repository, the Pangle and Mintegral repositories, the one `implementation "com.github.gamechiefpk.gamechiefads:gamechiefads:TAG"` line (latest tag; it already contains core, ui, Remote Config and the mediation adapters, so the app lists **no** adapter itself), the global `exclude` of `play-services-ads` and `play-services-ads-lite`, and the Firebase plugin if the developer ticked D.
+Edit the app's build files yourself (`settings.gradle(.kts)` or root `build.gradle` for repositories, the app `build.gradle(.kts)` for the rest; match Groovy or Kotlin DSL and version-catalog style already used), using the exact lines from [README.md](README.md) with `TAG` replaced by the version you resolved above. Add: the JitPack repository, the Pangle and Mintegral repositories, the one `implementation "com.github.gamechiefpk.gamechiefads:gamechiefads:TAG"` line (latest tag; it already contains core, ui, Remote Config and the mediation adapters, so the app lists **no** adapter itself), the global `exclude` of `play-services-ads` and `play-services-ads-lite`, and the Firebase plugin if the developer ticked D.
 Do **not** put mediation versions into `gradle.properties` anymore: the library carries them. Only a deliberate override (the developer asks for a specific adapter version) goes there.
 Manifest: keep (or add) the AdMob app id `<meta-data>` inside `<application>`, and register the controller class: `android:name=".AppAdsControllerNew"` on `<application>`.
 
