@@ -18,7 +18,7 @@ dependencyResolutionManagement {
 
 The app needs `compileSdk 37` (library minSdk is 24).
 
-App `build.gradle` (replace `TAG` with the latest release tag, e.g. `v1.0.6`):
+App `build.gradle` (replace `TAG` with the latest release tag, e.g. `v1.0.7`):
 
 ```groovy
 dependencies {
