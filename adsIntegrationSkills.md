@@ -11,8 +11,9 @@ The developer pasted the link of this file into the chat of the agent in their *
 Every path in this file that starts with `docs/` (or `README.md`) is a file of the library repo. Read or download it from:
 `https://raw.githubusercontent.com/gamechiefpk/gamechiefads/main/<path>`  (browser view: `https://github.com/gamechiefpk/gamechiefads/blob/main/<path>`).
 Examples: `docs/USAGE.md`, `docs/starter/AppAdsControllerNew.java`, `docs/gamechiefads-check.gradle`, `docs/GamechiefAdsAudit.java`, `docs/GamechiefAdsInit.java`.
-To run a script of the library: download it into a scratch folder OUTSIDE the app (for example `curl -L -o %TEMP%/GamechiefAdsAudit.java <raw url>`), then `java <that file> <app folder>`.
+To run a script of the library: download it into a scratch folder OUTSIDE the app (for example `curl -L -o <scratch folder>/GamechiefAdsAudit.java <raw url>` (Windows cmd: `%TEMP%`, PowerShell: `$env:TEMP`, bash: `$TMPDIR` or `/tmp`)), then `java <that file> <app folder>`.
 **You add every build line yourself; never ask the developer to type or paste a dependency, repository, exclude or plugin line.** Version: read the latest tag from `https://api.github.com/repos/gamechiefpk/gamechiefads/tags` (first entry, like `v1.0.6`); if you cannot reach it, use `v1.0.6`.
+**Never skip a question and never skip a screen.** The questions of Phase 1 and Step 0 are mandatory even when you think you can guess the answers. If your chat cannot show a form, ask the same questions as a plain numbered list and wait. Every screen of the app (every `<activity>` of the manifest, and every Fragment or dialog with an ad spot) gets an explicit decision in Phase 4: language screen, intro, home, settings, anything else. At the end the report must contain the **screens table** (Phase 7). A screen that is not in that table means the job is not done.
 Do not stop after a phase to ask "should I continue?". Ask the developer only where this file says to ask (the checklist, the removal yes, and the device request). Finish with the Phase 7 report: build green, release check OK, device test passed, every check line below ticked.
 
 ```
@@ -57,7 +58,9 @@ Search the whole project (all modules, `settings.gradle`, `gradle.properties`, m
 | `res/layout`, `res/values`, `res/raw`, `res/anim` | `com.google.android.gms.ads.AdView`, `NativeAdView`, ad `FrameLayout`s with shimmer children, loading dialog layouts, `strings.xml` ad unit ids (`ca-app-pub-...`), shimmer / loading `lottie` json | old ad layouts and ids |
 | `proguard-rules.pro`, `consumer-rules.pro` | `-keep class com.google.android.gms.ads.**`, `-dontwarn` for ad networks | old rules |
 
-**Shortcut:** run `java docs/GamechiefAdsAudit.java <project folder>` from the library repo (a JDK is enough, it only reads). It writes `gamechiefads-audit.md` with this whole table, the old ad unit ids and the screens that show ads. Read it, add what a text search cannot see, then continue.
+**Shortcut:** download and run `java GamechiefAdsAudit.java <project folder>` (a JDK is enough, it only reads). It writes `build/gamechiefads-audit.md` (inside the git-ignored `build` folder, so the project stays clean) with this whole table, the old ad unit ids, the screens that show ads (also the ones that reach ads through an old helper class) and **every Activity of the manifest**. Read it, then add what a text search cannot see: ad spots in Fragments, dialogs and adapters, and the exit dialog.
+
+**Screen inventory (mandatory, print it):** one row per screen of the app: name, role (splash / language / intro / home / settings / other), how it shows ads today (banner, native, interstitial on a button, rewarded, none) and the Phase 4 step that will handle it. Read the Activity code of EVERY screen, not only the ones the script flagged.
 
 Print the result to the developer as a table: **file, line, what it is, action (remove / keep / replace)**. Also print the **old ad unit ids** you found (they are the likely answers to Step 0 section A) and every screen that currently shows an ad (they are the places to migrate in Phase 4).
 Ask: "Remove all of this and move to GamechiefAds?" and wait for a yes. If nothing old exists, say so and go to Step 0.
@@ -90,7 +93,7 @@ B. Extra ads (OFF until Firebase turns them on; tick to declare the unit now)
  [ ] Intro full-screen native pages (1 id, no floors)
  [ ] Full-screen native popup (1 id)
 
-C. Screens
+C. Screens (Phase 1 pre-filled this from the screen inventory: confirm each line, and ask for the screens the inventory cannot know)
  [ ] The app HAS a language selection screen   [ ] it does NOT
  [ ] The app HAS intro screens                 [ ] it does NOT  -> I will create them (see Step 5)
  [ ] The home screen has a bottom navigation   [ ] it does not
@@ -98,6 +101,8 @@ C. Screens
  [ ] The app has premium / subscriptions       (-> wire GamechiefAds.setPremium)
  [ ] Locked features that can be unlocked by a rewarded ad (list the screens or dialogs)
  [ ] Screens that must NOT get a banner (video player, full-screen media, camera): ____________
+ [ ] For EVERY other screen of the inventory (list them here by name): banner [ ] yes  [ ] no  - tick one per screen
+ [ ] Old units found in the old code, to map: for each one say what it was used for (splash, language, intro, random click, exit, rewarded, other)
 
 D. Firebase
  [ ] The app already has google-services.json
@@ -112,14 +117,14 @@ After the answers, print a one-screen plan (files you will delete, create or cha
 
 Make a commit first (`git commit -am "before GamechiefAds"` on a new branch). Then remove, in this order, and compile after each group:
 
-1. **Screens first:** in every Activity / Fragment / Adapter delete the ad code (calls to the old controller, `AdView` creation, `loadAd`, listeners, `onResume` ad code, timers and handlers that wait for ads, consent calls). Keep the rest of the screen exactly as it was. Replace the ad spots with the new calls in Phase 4 (note the places now).
+1. **Screens first:** in every Activity / Fragment / Adapter delete the ad code (calls to the old controller, `AdView` creation, `loadAd`, listeners, `onResume` ad code, timers and handlers that wait for ads, consent calls). Keep the rest of the screen exactly as it was: when an ad call also carried a non-ad action (a navigation after an interstitial, an unlock after a rewarded ad), keep the action and note the spot for Phase 4 (for example: `startActivity(...)` stays, the ad wrapper goes; a rewarded unlock becomes a TODO that Phase 4 rewires). Replace the ad spots with the new calls in Phase 4 (note the places now).
 2. **Old controller classes:** delete `AppOpenManager`, `AdsController`/`AdManager`/`Consent*`/`*Helper` classes that only exist for ads. If a class also does non-ad work (billing, analytics), keep it and delete only the ad methods.
 3. **Layouts and resources:** delete old ad layouts (loading dialogs, native ad templates, shimmer placeholders used only by ads), `AdView` elements (the new ad boxes are plain `FrameLayout`s), unused ad strings and drawables. Keep the ad unit ids in a note for Step 0, then delete the old `strings.xml` entries.
 4. **Manifest:** delete the old ad `<meta-data>` entries (`DELAY_APP_MEASUREMENT_INIT`, `OPTIMIZE_*`, network keys), ad `<activity>` / `<provider>` / `<service>` entries of other networks and their `<queries>`. KEEP `com.google.android.gms.ads.APPLICATION_ID` (the library needs it, Phase 3).
-5. **Dependencies (`app/build.gradle`, other modules, `libs.versions.toml`):** delete `play-services-ads`, `play-services-ads-lite`, `com.google.android.ump`, every mediation adapter and ad network dependency, ad-only helpers (shimmer/lottie if nothing else uses them; ask when unsure).
+5. **Dependencies (`app/build.gradle`, other modules, `libs.versions.toml`):** delete `play-services-ads`, `play-services-ads-lite`, `com.google.android.ump`, every mediation adapter and ad network dependency, ad-only helpers (shimmer/lottie if nothing else uses them; ask the developer about every one you are unsure of: shimmer, lottie, `android.enableJetifier`, `lifecycle-process`, anything that is only used by the old ads classes).
 6. **`gradle.properties` and version catalogs:** delete the version variables and flags of the removed libraries (for example `applovinVersion`, `pangleVersion`, `mintegralVersion`, `unityAdsVersion`, `metaMediationVersion`, mediation `*_version` entries). Do not touch unrelated properties (`org.gradle.jvmargs`, `android.useAndroidX`).
 7. **Repositories (`settings.gradle`, root `build.gradle`):** delete the ad network `maven { }` lines (they come back in Phase 3 exactly as the README lists them).
-8. **ProGuard:** delete the ad `-keep` / `-dontwarn` rules. The library ships its own consumer rules.
+8. **ProGuard:** delete the ad `-keep` rules. The library ships its own consumer rules (they also cover the mediation adapters' optional classes). If the later release build (R8) still stops with "Missing classes detected" for an ad network package, add `-dontwarn <that package>.**` and tell the developer.
 9. Search again with the Phase 1 table. **Zero hits is the goal.** Hits that stay must be explained to the developer. Build (`./gradlew assembleDebug`): errors that only complain about missing ad classes are the places still to clean.
 10. Commit: `git commit -am "remove the old ads integration"`.
 
@@ -128,12 +133,14 @@ Make a commit first (`git commit -am "before GamechiefAds"` on a new branch). Th
 ### Step 1: repositories, dependency, manifest
 
 Edit the app's build files yourself (`settings.gradle(.kts)` or root `build.gradle` for repositories, the app `build.gradle(.kts)` for the rest; match Groovy or Kotlin DSL and version-catalog style already used), using the exact lines from [README.md](README.md) with `TAG` replaced by the version you resolved above. Add: the JitPack repository, the Pangle and Mintegral repositories, the one `implementation "com.github.gamechiefpk.gamechiefads:gamechiefads:TAG"` line (latest tag; it already contains core, ui, Remote Config and the mediation adapters, so the app lists **no** adapter itself), the global `exclude` of `play-services-ads` and `play-services-ads-lite`, and the Firebase plugin if the developer ticked D.
+The library needs **`compileSdk 37`** (and the matching Android SDK platform installed; AGP stops with "requires compile against version 37" otherwise): raise `compileSdk` in the app (and `targetSdk` is the developer's decision, do not change it silently). minSdk must be 24 or higher.
 Do **not** put mediation versions into `gradle.properties` anymore: the library carries them. Only a deliberate override (the developer asks for a specific adapter version) goes there.
 Manifest: keep (or add) the AdMob app id `<meta-data>` inside `<application>`, and register the controller class: `android:name=".AppAdsControllerNew"` on `<application>`.
 
 ### Step 2: `AppAdsControllerNew.java` (all ad units, one place)
 
-Create `AppAdsControllerNew.java` in the app's main package. It is the ONLY place that knows the ad units. Declare only the units the developer gave. Several ids = floors (first id is asked first).
+Create `AppAdsControllerNew.java` in the app's main package. It is the ONLY place that knows the ad units. Declare only the units the developer gave. A unit ticked "later" is declared with a placeholder id (`ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY`): debug builds work (Google test ads), and the release check refuses to ship it until the real id is put in. That is intended, say so in the report.
+**Mapping old units to slots:** old splash interstitial -> `splashInterstitialUnits`; old app open -> `splashAppOpenUnits` AND `appOpenUnit`; old banner -> `bannerUnits`; old language/intro natives -> `languageNativeUnits` / `introNativeUnits`; old click interstitial -> `randomInterstitialUnits`; old exit-dialog native -> `exitBannerUnits` only if it was a banner, else `nativeAd("exit_native")`. Ask the developer when one old unit could fit two slots. Firebase `splashType` decides which splash ad runs (default app open): if only an interstitial id exists, tell the developer to set `splashType=interstitial`. Several ids = floors (first id is asked first).
 
 **Variant A (default):** the app has no Application class, or the old one only did ads: `AppAdsControllerNew extends Application` and is the manifest `android:name`.
 **Variant B:** the app already has an Application class with other work (Hilt, Firebase, billing): keep it, make `AppAdsControllerNew` a plain class with `static void init(Application app)` containing the same `GamechiefAds.init(...)` code, and call `AppAdsControllerNew.init(this)` from the existing `onCreate()`. Do not register two Application classes.
@@ -165,6 +172,8 @@ public class AppAdsControllerNew extends Application {
     }
 }
 ```
+
+Imports (the snippets above do not repeat them): `com.gcl.gamechiefads.GamechiefAds`, `AdsConfig`, `BannerType`, `RewardListener`, `InterstitialListener` (package `com.gcl.gamechiefads`); `com.gcl.gamechiefads.ui.AdsUi`, `IntroPager`, `NavAds`, `AdsActivity` (package `com.gcl.gamechiefads.ui`).
 
 Premium: where the app learns the purchase state call `GamechiefAds.setPremium(isPremium)` (for PlaySubs: from `onPremiumChanged`). Premium hides every ad.
 
@@ -216,7 +225,7 @@ IntroPager pager = findViewById(R.id.introPager);
 pager.setPages(R.layout.intro_page_1, R.layout.intro_page_2, R.layout.intro_page_3);   // page layouts have NO ad views
 pager.setOnFinished(() -> { startActivity(new Intent(this, HomeActivity.class)); finish(); });
 ```
-The pager does all of this by itself: ONE small-media native request shown on every slide (the same ad, hidden while a big page shows), full-screen native pages between the slides when Firebase `introScrBigNativeEnable` is true (count = `noOfBigNativeAdsInIntro`), each requested once and preloaded, close button after 3 s, nothing shown while an ad loads or fails, Get started on the last slide. **Write no other ad code on the intro screens.**
+The pager does all of this by itself: ONE small-media native request shown on every slide (the same ad, hidden while a big page shows), full-screen native pages between the slides when Firebase `introScrBigNativeEnable` is true (count = `noOfBigNativeAdsInIntro`), each requested once and preloaded, close button after 3 s, nothing shown while an ad loads or fails, Get started on the last slide. **Write no other ad code on the intro screens.** If the app already has intro pages (a ViewPager with its own texts and images), move that content into the page layouts you give to `setPages(...)` (same texts, images and colours); never leave the starter placeholder text ("Welcome", "Feature two") in a finished app. Remove the old ad frame and old pager adapter code that is no longer used (and the `viewpager2` dependency if nothing else needs it).
 
 ### Step 6: home screen
 
@@ -235,7 +244,7 @@ exitView.findViewById(R.id.exitExit).setOnClickListener(v -> finish());
 ```
 3. On Back: `exitDialog.show();` (only that). In a `ComponentActivity` use `getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) { public void handleOnBackPressed() { exitDialog.show(); } });`, in a plain `Activity` use `onBackPressed()`.
 
-The ad stays in the dialog when it is closed with Stay and opened again, and is freed with the activity. No ad (premium, no fill, off) = the ad box turns invisible and the dialog is simply smaller. If the developer already has an exit dialog: keep it, add only the `FrameLayout` and the `loadExitDialogAd` line.
+The ad stays in the dialog when it is closed with Stay and opened again, and is freed with the activity. No ad (premium, no fill, off) = the ad box turns invisible and the dialog is simply smaller. If the developer already has an exit dialog: keep its look, add the `FrameLayout` (`wrap_content` height) and the `loadExitDialogAd` line, and move the old ad loading out of the Back handler into `onCreate` (that is the bug rule 9 forbids). If the old dialog has no Stay / Exit buttons, add them (ids `exitStay`, `exitExit`) and tell the developer.
 
 **Bottom navigation on home:** one line replaces `setOnItemSelectedListener`. Your listener runs first and decides alone if the tab changes; only when it returns true the library gets one random-interstitial call (it decides if it is due: gap, every N calls, premium, never two ads at once).
 ```java
@@ -247,7 +256,7 @@ NavAds.attach(bottomNav, item -> { showTab(item.getItemId()); return true; });  
 
 A banner at the bottom, type adaptive collapsible (set once by `.defaultBannerType(COLLAPSIBLE_BOTTOM)` in `AppAdsControllerNew`). Two ways, pick ONE for the whole app:
 
-- **Per screen, no Java:** add to the layout, bottom aligned:
+- **Per screen, no Java:** add to the layout, bottom aligned. **Put it inside a `FrameLayout` or `ConstraintLayout` on top of the content** (`layout_gravity="bottom"` does nothing in a `LinearLayout`, and the default collapsible banner starts expanded: in a `LinearLayout` it would push your buttons off the screen). With a bottom navigation, place the banner frame directly above the bar inside a `ConstraintLayout`, or use `gads_banner_fast` (not collapsible) there. Turn any fixed `dp` height of the old ad box into `wrap_content`:
 ```xml
 <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
     android:layout_gravity="bottom" android:tag="gads_banner" />
@@ -281,7 +290,7 @@ Premium users get the reward without an ad. Firebase `rewardedAdEnable` can swit
 
 ### Step 11: Firebase Remote Config
 
-Only if the developer ticked D. Upload [docs/firebase/remoteconfig.template.json](docs/firebase/remoteconfig.template.json) (`firebase deploy --only remoteconfig`). Check the rules file before it is published: `./gradlew gamechiefAdsValidateRules` (it must print OK). Keys: `splashType`, `splashDoubleEnable`, `splashBannerAd`, `langaugeSelectionNativeType`, `introScrBigNativeEnable`, `noOfBigNativeAdsInIntro`, `interstitialOnPremiumDismiss`, `homescrBannerType`, `bannerAdType`, `autoBannerEnable`, `randomClickInterstitialAd`, `doubleInterstitialAdEnable`, `randomClickAdInterval`, `randomClickTimeGap`, `randomClickAdAutoEnable`, `maxInterstitialsPerHour`, `maxInterstitialsPerDay`, `rewardedAdEnable`, `exitDialogAdType`.
+Only if the developer ticked D. Put [docs/firebase/remoteconfig.template.json](docs/firebase/remoteconfig.template.json) in the project root (the check task finds it there) and publish it with `firebase deploy --only remoteconfig`; if there is no Firebase project or CLI, leave the file in place and put "publish this file in the Firebase console" in the final report. Check the rules file before it is published: `./gradlew gamechiefAdsValidateRules` (it must print OK). Keys: `splashType`, `splashDoubleEnable`, `splashBannerAd`, `langaugeSelectionNativeType`, `introScrBigNativeEnable`, `noOfBigNativeAdsInIntro`, `interstitialOnPremiumDismiss`, `homescrBannerType`, `bannerAdType`, `autoBannerEnable`, `randomClickInterstitialAd`, `doubleInterstitialAdEnable`, `randomClickAdInterval`, `randomClickTimeGap`, `randomClickAdAutoEnable`, `maxInterstitialsPerHour`, `maxInterstitialsPerDay`, `rewardedAdEnable`, `exitDialogAdType`.
 Premium dialog closed without buying: `GamechiefAds.showInterstitialOnPremiumDismiss(this, null);` (shows only when Firebase `interstitialOnPremiumDismiss` is true).
 Commit: `git commit -am "GamechiefAds integration"`.
 
@@ -289,8 +298,8 @@ Commit: `git commit -am "GamechiefAds integration"`.
 
 ## Phase 5: check without a device
 
-1. `./gradlew assembleDebug` compiles with no `play-services-ads` left (`./gradlew :app:dependencies --configuration releaseRuntimeClasspath | grep play-services-ads` prints nothing).
-2. `./gradlew assembleRelease`: it runs `gamechiefAdsCheck` (and the rules check and the unit list check) and must print `gamechiefAdsCheck: OK`. It stops for a leftover `play-services-ads`, a missing AdMob app id, a placeholder id, or an id that is not in `gamechiefads-units.txt`. Install the check if the app has none: copy `docs/gamechiefads-check.gradle` next to `app/build.gradle` and add `apply from: "gamechiefads-check.gradle"` (Kotlin DSL: `apply(from = "gamechiefads-check.gradle")`).
+1. `./gradlew assembleDebug` compiles with no `play-services-ads` left (`./gradlew :app:dependencies --configuration releaseRuntimeClasspath | grep play-services-ads` prints nothing except `play-services-ads-identifier`, which is allowed).
+2. `./gradlew assembleRelease`: it runs `gamechiefAdsCheck` (and the rules check and the unit list check) and must print `gamechiefAdsCheck: OK`. **Exception that is expected:** while the developer still has "later" placeholder ids, or the app id is Google's sample id (`ca-app-pub-3940256099942544~3347511713`), the check stops on exactly those lines. Then the release build is not a failure of your work: list the ids and the app id that must be replaced in the final report. Never remove the check; `-PgamechiefAdsSkipCheck=true` may be used ONCE to prove that the rest of the release build (R8) compiles, and must be mentioned. It stops for a leftover `play-services-ads`, a missing AdMob app id, a placeholder id, or an id that is not in `gamechiefads-units.txt`. Install the check if the app has none: copy `docs/gamechiefads-check.gradle` next to `app/build.gradle` and add `apply from: "gamechiefads-check.gradle"` (Kotlin DSL: `apply(from = "gamechiefads-check.gradle")`).
 3. Copy `docs/starter/AGENT_RULES.md` of the library into the app root as `AGENTS.md` (or `GEMINI.md`) so the next agent follows this guide too.
 4. Search once more for the Phase 1 table: still zero old hits.
 5. `./gradlew :app:gamechiefAdsLayoutLint`: fix every warning (two ad frames in one layout, fixed ad height, banner over content) or tell the developer why one stays.
@@ -299,9 +308,9 @@ Commit: `git commit -am "GamechiefAds integration"`.
 
 **Do not skip this phase and do not call the work finished before it passes.**
 
-1. Run `adb devices`. If no device or emulator is listed, **stop and ask the developer**: "Please connect a phone (USB debugging on) or start an emulator, then tell me." Wait. (Android Studio: Device Manager > start an emulator.)
+1. Run `adb devices`. **If several devices are listed** (more than one emulator or phone), ask the developer which one to use and then use only that one (`adb -s <serial> ...`, and `ANDROID_SERIAL=<serial>` for `./gradlew installDebug`). **Never** turn Wi-Fi or mobile data off with `adb shell svc ...` and never kill an emulator: the device may be shared, and it can freeze. Test offline and no fill with the panel's **No fill** condition instead (or ask the developer to switch airplane mode). If no device or emulator is listed, **stop and ask the developer**: "Please connect a phone (USB debugging on) or start an emulator, then tell me." Wait. (Android Studio: Device Manager > start an emulator.)
 2. Install and start the debug build: `./gradlew installDebug`, then `adb shell monkey -p <applicationId> -c android.intent.category.LAUNCHER 1`. Read `adb logcat -s GamechiefAds`: the setup check prints in plain words. Fix every `[WARN]` / `[ERROR]`, report every `[INFO]` to the developer. Debug builds use Google test ads automatically.
-3. Open the debug panel (shake the phone, or `GamechiefAds.showDebugPanel(activity)` from a hidden button): tabs **Logs, Setup, Config, Health, Test**. On **Test**:
+3. Open the debug panel: shake the phone, or (no shake possible) `adb shell am start -n <applicationId>/com.gcl.gamechiefads.ui.QaActivity` (works with library versions that export the panel screen; if the command is refused, add a TEMPORARY debug-only trigger such as `view.setOnLongClickListener(v -> { GamechiefAds.showDebugPanel(this); return true; })`, test, and remove it again before the final commit): tabs **Logs, Setup, Config, Health, Test**. On **Test**:
    - **Run all banners and natives** shows only `OK`.
    - **Run the full-screen tour** shows only `OK` for every ad type that is declared.
    - **Splash flow**, **Intro flow**, **Exit dialog flow** walk the flows with one tap (the exit dialog flow must show its ad the moment it opens).
@@ -317,8 +326,8 @@ Commit: `git commit -am "GamechiefAds integration"`.
 | 4 | Home | banner at the bottom, bottom navigation switches tabs normally (an ad now and then, never blocking) |
 | 5 | Exit dialog | press Back: the dialog opens with its ad already inside (no loading when it opens); Stay, press Back again: the ad is still there |
 | 6 | Other screens | one banner each, none on excluded screens |
-| 7 | New screens | an interstitial appears over about every 3rd new screen, with the loading dialog first |
-| 8 | Rewarded | the locked dialog's button shows the ad, the reward comes only after it |
+| 7 | New screens | an interstitial appears over about every 3rd new screen, with the loading dialog first. Note: for 30 s after the splash app-open ad (and the minimum gap) the log says `DENY_AFTER_APP_OPEN`: that is correct, wait it out or use the panel's **Reset pacing** |
+| 8 | Rewarded | the locked dialog's button shows the ad (the first request on a cold emulator can need a few seconds), the reward comes only after it. If it says no ad: wait, tap again after the 60 s pause, and check the Health tab before calling it a failure |
 | 9 | Premium | `GamechiefAds.setPremium(true)` (or the panel's Premium toggle): every ad disappears at once |
 | 10 | Offline | airplane mode: every screen still works, nothing stuck, no empty ad boxes |
 | 11 | Health | the **Health** tab shows requests for each placement; a unit with many misses is marked WEAK: tell the developer |
@@ -327,6 +336,8 @@ Commit: `git commit -am "GamechiefAds integration"`.
 6. Only when **every line passes** go to Phase 7.
 
 ## Phase 7: final report to the developer
+
+**The screens table (mandatory):** one row per screen of the Phase 1 inventory: screen, ad placed (banner / native / interstitial / rewarded / none), file and line of the ad call or tag, and the Phase 6 result. Splash, language, intro, home (bottom bar, exit dialog), settings and every other screen must appear; for a screen without ads write why.
 
 List: files created, changed and deleted (the old ads integration that was removed), the ads placed per screen, the Firebase keys to publish, ids that are still placeholders, the Phase 6 table with pass / fail per line, and what you did NOT do (for example "no language screen found, skipped"). Say "integration complete and verified on <device>" only if Phase 6 fully passed.
 

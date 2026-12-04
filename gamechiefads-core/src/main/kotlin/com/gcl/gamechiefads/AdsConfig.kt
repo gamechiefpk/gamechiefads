@@ -166,7 +166,7 @@ data class AdsConfig(
         /** Native ads in a RecyclerView or other scrolling list (NativeListAds): ONE unit, no floors (one request per ad). */
         fun listNativeUnit(id: String) = slot(Placements.LIST_NATIVE, AdFormat.NATIVE, arrayOf(id)).flooring(false)
         /** Rewarded ad (GamechiefAds.loadRewardedAd). Floors. */
-        fun rewardedUnits(vararg ids: String) = slot(Placements.REWARDED, AdFormat.REWARDED, ids)
+        fun rewardedUnits(vararg ids: String) = slot(Placements.REWARDED, AdFormat.REWARDED, ids).tierTimeoutMs(6_000L)   // video ads need longer than the 3 s of other formats (the user asked for it and waits)
 
         /** Random interstitial: show only on every N-th call (default 1 = every call that passes the min gap). */
         fun everyNCalls(n: Int) = edit { it.copy(everyNCalls = n.coerceAtLeast(1)) }

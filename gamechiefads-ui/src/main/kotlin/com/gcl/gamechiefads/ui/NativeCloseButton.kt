@@ -56,6 +56,11 @@ internal object NativeCloseButton {
             content?.setPadding(l, t, r, b)
             insets
         }
+        // a page that is added after the first dispatch (an intro page in a pager) would never get the insets otherwise
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { v.requestApplyInsets() }
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
         root.requestApplyInsets()
     }
 

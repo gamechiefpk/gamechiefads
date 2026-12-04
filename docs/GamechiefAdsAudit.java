@@ -68,6 +68,9 @@ public class GamechiefAdsAudit {
         List<Hit> hits = new ArrayList<>();
         Map<String, Set<String>> units = new TreeMap<>();
         Map<String, Set<String>> screens = new TreeMap<>();
+        Map<String, String> codeText = new TreeMap<>();      // code file -> text (second pass: who uses the old ads helper classes)
+        Set<String> helpers = new TreeSet<>();               // simple names of the old ads helper classes
+        Set<String> activities = new TreeSet<>();            // every <activity> of the manifests
         for (Path f : files) {
             String rel = root.relativize(f).toString().replace('\\', '/');
             List<Rule> rules = rulesFor(f, rel);
@@ -79,12 +82,21 @@ public class GamechiefAdsAudit {
             if (isCode && CLASS_NAME.matcher(f.getFileName().toString()).find())
                 hits.add(new Hit(rel, 1, "file name looks like an old ads controller", "replace (read it first, then remove)", f.getFileName().toString()));
             boolean showsAd = false;
+            String joined = String.join("\n", lines);
+            if (isCode) codeText.put(rel, joined);
+            if (f.getFileName().toString().equals("AndroidManifest.xml")) {
+                Matcher am = Pattern.compile("<activity[^>]*?android:name\\s*=\\s*\"([^\"]+)\"").matcher(joined);
+                while (am.find()) activities.add(am.group(1));
+            }
             for (int i = 0; i < lines.size(); i++) {
                 String line = lines.get(i);
                 Matcher um = UNIT.matcher(line);
                 while (um.find()) units.computeIfAbsent(um.group(), k -> new TreeSet<>()).add(rel + ":" + (i + 1));
                 if (rules == null) continue;
                 String trimmed = line.trim();
+                if (trimmed.contains("com.github.gamechiefpk") || trimmed.contains("gamechiefads-check")) continue;
+                if (trimmed.startsWith("exclude") && trimmed.contains("play-services-ads")) continue;      // the exclude the new library needs
+                if (trimmed.contains("play-services-ads-identifier")) continue;
                 if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) continue;
                 for (Rule rule : rules) {
                     if (rule.pattern.matcher(line).find()) {
@@ -94,19 +106,39 @@ public class GamechiefAdsAudit {
                     }
                 }
             }
-            if (showsAd) screens.computeIfAbsent(rel, k -> new TreeSet<>()).add("shows or loads an ad");
+            String cls = f.getFileName().toString().replaceAll("\\.(java|kt)$", "");
+            if (showsAd) {
+                screens.computeIfAbsent(rel, k -> new TreeSet<>()).add("shows or loads an ad");
+                boolean isScreen = isCode && joined.matches("(?s).*\\b(extends|:)\\s*(AppCompatActivity|Activity|FragmentActivity|ComponentActivity|Fragment|DialogFragment|Application)\\b.*");
+                if (isCode && !isScreen) helpers.add(cls);
+            }
+            if (isCode && CLASS_NAME.matcher(f.getFileName().toString()).find()) helpers.add(cls);
         }
-        String report = render(root, hits, units, screens);
-        Files.writeString(root.resolve("gamechiefads-audit.md"), report, StandardCharsets.UTF_8);
+        // second pass: a screen that calls an old ads helper class (AdsController.loadBanner(...)) shows ads through it
+        for (String helper : helpers) {
+            Pattern use = Pattern.compile("\\b" + Pattern.quote(helper) + "\\b");
+            codeText.forEach((file, text) -> {
+                if (file.endsWith("/" + helper + ".java") || file.endsWith("/" + helper + ".kt")) return;
+                if (use.matcher(text).find()) screens.computeIfAbsent(file, k -> new TreeSet<>()).add("uses the old ads helper " + helper);
+            });
+        }
+        String report = render(root, hits, units, screens, activities);
+        Path out = root.resolve("build").resolve("gamechiefads-audit.md");      // build/ is git-ignored: the project stays clean
+        Files.createDirectories(out.getParent());
+        Files.writeString(out, report, StandardCharsets.UTF_8);
         System.out.println(report);
-        System.out.println("Report written to " + root.resolve("gamechiefads-audit.md"));
+        System.out.println("Report written to " + out);
     }
 
     static boolean skipped(Path root, Path p) {
         for (Path part : root.relativize(p)) if (SKIP_DIRS.contains(part.toString())) return true;
         String n = p.getFileName().toString();
+        String low = rel(root, p);
+        if (low.startsWith("build/") || n.startsWith("gamechiefads-") || n.equals("AGENTS.md") || n.equals("GEMINI.md") || n.equals("remoteconfig.template.json") || n.startsWith("GamechiefAds")) return true;
         return n.equals("gamechiefads-audit.md") || n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jar") || n.endsWith(".aar") || n.endsWith(".so") || n.endsWith(".webp");
     }
+
+    static String rel(Path root, Path p) { return root.relativize(p).toString().replace('\\', '/'); }
 
     static List<Rule> rulesFor(Path f, String rel) {
         String n = f.getFileName().toString();
@@ -120,7 +152,7 @@ public class GamechiefAdsAudit {
 
     static String esc(String s) { return s.replace("|", "\\|").replace("`", "'"); }
 
-    static String render(Path root, List<Hit> hits, Map<String, Set<String>> units, Map<String, Set<String>> screens) {
+    static String render(Path root, List<Hit> hits, Map<String, Set<String>> units, Map<String, Set<String>> screens, Set<String> activities) {
         StringBuilder sb = new StringBuilder();
         sb.append("# GamechiefAds audit\n\nProject: `").append(root).append("`\n\n");
         sb.append("## Summary\n\n- ").append(hits.size()).append(" places to look at in ").append(hits.stream().map(Hit::file).distinct().count()).append(" files\n");
@@ -136,8 +168,12 @@ public class GamechiefAdsAudit {
         units.forEach((id, where) -> sb.append("- `").append(id).append("`  (").append(String.join(", ", where)).append(")\n"));
         sb.append("\n## Screens that show ads (places to migrate in Phase 4)\n\n");
         if (screens.isEmpty()) sb.append("none found\n");
-        screens.keySet().forEach(s -> sb.append("- ").append(s).append("\n"));
-        sb.append("\nNext: ask the developer \"Remove all of this and move to GamechiefAds?\" (Phase 1 of adsIntegrationSkills.md).\n");
+        screens.forEach((sc, why) -> sb.append("- ").append(sc).append("  (").append(String.join("; ", why)).append(")\n"));
+        sb.append("\n## Every screen (Activity) of the manifest: give EACH one an ad decision in Phase 4\n\n");
+        if (activities.isEmpty()) sb.append("none found\n");
+        activities.forEach(a -> sb.append("- ").append(a).append("\n"));
+        sb.append("\nThe list is not complete for Fragments and dialogs: also check them by reading the code (language, intro, home, exit dialog, settings, locked-feature dialogs).\n");
+        sb.append("\nNext: show this to the developer and ask \"Remove all of this and move to GamechiefAds?\" (Phase 1 of adsIntegrationSkills.md). A re-run after the cleanup should list only the AdMob app id.\n");
         return sb.toString();
     }
 }
