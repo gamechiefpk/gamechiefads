@@ -46,6 +46,12 @@ public class IntroPagerActivity extends Activity {
         counter.setTextSize(11);
         counter.setPadding(12, 4, 12, 4);
         root.addView(counter, new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
+        // the QA label sits below the status bar (edge to edge)
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            ((android.widget.FrameLayout.LayoutParams) counter.getLayoutParams()).topMargin = insets.getSystemWindowInsetTop();
+            counter.requestLayout();
+            return insets;
+        });
         setContentView(root);
         introPager = pager;
         handler.post(tick);

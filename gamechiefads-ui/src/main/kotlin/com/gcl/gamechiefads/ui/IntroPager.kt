@@ -37,7 +37,7 @@ import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
  *
  * Two ads, as few requests as possible:
  *  - ONE small native for the whole intro: `.introNativeUnits(HIGH, MEDIUM, ALL)` (floors, one pass). It is requested once when the pager is set up and the
- *    SAME ad stays in a fixed area above the dots on every slide: swiping never loads another one.
+ *    SAME ad stays in a fixed area at the bottom, below the dots on every slide: swiping never loads another one.
  *  - FULL-SCREEN native pages between the slides: `.introSlideNativeUnit(id)`, ONE unit, no floors. How many: Firebase number parameter
  *    `introScrBigNativeEnable` (true) and `noOfBigNativeAdsInIntro` (the number; off or 0 = none, the default). Spread evenly, never first, never after the last slide, each requested once.
  *    While a full-screen page is on screen everything else is hidden (dots, small native, Get started); when it is closed the same small native is back.
@@ -70,7 +70,7 @@ class IntroPager @JvmOverloads constructor(context: Context, attrs: AttributeSet
     /** For tests and QA: how many full-screen ad pages to use instead of the Firebase value. Null = read `introScrBigNativeEnable` and `noOfBigNativeAdsInIntro`. */
     var adCountOverride: Int? = null
 
-    /** Show the small native (units `introNativeUnits`, floors) above the dots. false = only the full-screen ad pages. */
+    /** Show the small native (units `introNativeUnits`, floors) at the bottom, below the dots. false = only the full-screen ad pages. */
     var smallNativeOnPages = true
 
     /** How many ad requests this pager has sent (small native: 1, plus one per full-screen page). For QA: it never grows while the user swipes. */
@@ -83,7 +83,7 @@ class IntroPager @JvmOverloads constructor(context: Context, attrs: AttributeSet
     private val dots = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     private val bar = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 
-    /** The one small native, above the dots. GONE until an ad is loaded and bound: no empty box. */
+    /** The one small native, at the bottom, below the dots. GONE until an ad is loaded and bound: no empty box. */
     private val smallFrame = FrameLayout(context).apply { visibility = GONE }
     private var smallView: NativeAdTemplateView? = null
     private var smallAd: NativeAd? = null
@@ -111,14 +111,27 @@ class IntroPager @JvmOverloads constructor(context: Context, attrs: AttributeSet
     init {
         pager.layoutParams = LayoutParams(-1, -1)
         addView(pager)
-        bar.addView(smallFrame, LinearLayout.LayoutParams(-1, -2).apply { setMargins((12 * dp).toInt(), 0, (12 * dp).toInt(), (6 * dp).toInt()) })
+        // from the top: Get started (last page), the dots, and the small native at the very bottom, just above the navigation bar
+        bar.addView(getStartedButton, LinearLayout.LayoutParams((280 * dp).toInt(), -2).apply { bottomMargin = (12 * dp).toInt() })
         bar.addView(dots, LinearLayout.LayoutParams(-2, -2))
-        bar.addView(getStartedButton, LinearLayout.LayoutParams((280 * dp).toInt(), -2).apply { topMargin = (12 * dp).toInt() })
-        addView(bar, LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = (16 * dp).toInt() })
+        bar.addView(smallFrame, LinearLayout.LayoutParams(-1, -2).apply { setMargins((12 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), 0) })
+        addView(bar, LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = (8 * dp).toInt() })
         getStartedButton.setOnClickListener { onFinished?.run() }
-        // the page layouts always stay above the bar, whatever its height is (dots, small native, Get started)
+        // edge to edge: keep the bar (and so the ad) above the navigation bar / gesture bar. Only this view reads the insets.
+        setOnApplyWindowInsetsListener { _, insets ->
+            @Suppress("DEPRECATION")
+            val b = insets.systemWindowInsetBottom
+            (bar.layoutParams as LayoutParams).bottomMargin = (8 * dp).toInt() + b
+            bar.requestLayout()
+            insets
+        }
+        addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { v.requestApplyInsets() }
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
+        // the page layouts always stay above the bar, whatever its height is (Get started, dots, small native)
         bar.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-            val h = (bottom - top) + (16 * dp).toInt()
+            val h = (bottom - top) + (bar.layoutParams as LayoutParams).bottomMargin
             if (h != barReserve) { barReserve = h; hosts.forEach { it.setReserve(h) } }
         }
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
@@ -174,7 +187,7 @@ class IntroPager @JvmOverloads constructor(context: Context, attrs: AttributeSet
             override fun onLoaded(ad: NativeAd) {
                 finished = true; smallHandle = null
                 if (gen != generation || destroyed) { runCatching { ad.destroy() }; return }
-                AdLog.d("intro") { "small native: loaded, shown above the dots on every slide" }
+                AdLog.d("intro") { "small native: loaded, shown at the bottom, below the dots on every slide" }
                 smallAd = ad
                 showSmall(ad)
             }

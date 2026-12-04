@@ -322,7 +322,7 @@ Commit: `git commit -am "GamechiefAds integration"`.
 |---|---|---|
 | 1 | Splash | large banner, Start disabled with a spinner until the ad is ready, tap Start shows the ad, next screen opens once |
 | 2 | Language screen | one small native at the bottom, no empty box on failure |
-| 3 | Intro | the same small native above the dots on every slide, no extra requests while swiping (debug panel Health tab), Get started works |
+| 3 | Intro | the same small native at the bottom, below the dots on every slide, no extra requests while swiping (debug panel Health tab), Get started works |
 | 4 | Home | banner at the bottom, bottom navigation switches tabs normally (an ad now and then, never blocking) |
 | 5 | Exit dialog | press Back: the dialog opens with its ad already inside (no loading when it opens); Stay, press Back again: the ad is still there |
 | 6 | Other screens | one banner each, none on excluded screens |
