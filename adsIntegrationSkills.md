@@ -115,7 +115,7 @@ After the answers, print a one-screen plan (files you will delete, create or cha
 
 ## Phase 2: clean up (remove every old ad integration)
 
-Make a commit first (`git commit -am "before GamechiefAds"` on a new branch). Then remove, in this order, and compile after each group:
+Make a commit first (`git commit -am "before GamechiefAds"` on a new branch; if the tree is already clean use `git commit --allow-empty -m "before GamechiefAds"`). Then remove, in this order, and compile after each group:
 
 1. **Screens first:** in every Activity / Fragment / Adapter delete the ad code (calls to the old controller, `AdView` creation, `loadAd`, listeners, `onResume` ad code, timers and handlers that wait for ads, consent calls). Keep the rest of the screen exactly as it was: when an ad call also carried a non-ad action (a navigation after an interstitial, an unlock after a rewarded ad), keep the action and note the spot for Phase 4 (for example: `startActivity(...)` stays, the ad wrapper goes; a rewarded unlock becomes a TODO that Phase 4 rewires). Replace the ad spots with the new calls in Phase 4 (note the places now).
 2. **Old controller classes:** delete `AppOpenManager`, `AdsController`/`AdManager`/`Consent*`/`*Helper` classes that only exist for ads. If a class also does non-ad work (billing, analytics), keep it and delete only the ad methods.
@@ -132,7 +132,7 @@ Make a commit first (`git commit -am "before GamechiefAds"` on a new branch). Th
 
 ### Step 1: repositories, dependency, manifest
 
-Edit the app's build files yourself (`settings.gradle(.kts)` or root `build.gradle` for repositories, the app `build.gradle(.kts)` for the rest; match Groovy or Kotlin DSL and version-catalog style already used), using the exact lines from [README.md](README.md) with `TAG` replaced by the version you resolved above. Add: the JitPack repository, the Pangle and Mintegral repositories, the one `implementation "com.github.gamechiefpk.gamechiefads:gamechiefads:TAG"` line (latest tag; it already contains core, ui, Remote Config and the mediation adapters, so the app lists **no** adapter itself), the global `exclude` of `play-services-ads` and `play-services-ads-lite`, and the Firebase plugin if the developer ticked D.
+Edit the app's build files yourself (`settings.gradle(.kts)` or root `build.gradle` for repositories, the app `build.gradle(.kts)` for the rest; match Groovy or Kotlin DSL and version-catalog style already used), using the exact lines from [README.md](README.md) with `TAG` replaced by the version you resolved above. Add: the JitPack repository, the Pangle and Mintegral repositories, the one `implementation "com.github.gamechiefpk.gamechiefads:gamechiefads:TAG"` line (latest tag; it already contains core, ui, Remote Config and the mediation adapters, so the app lists **no** adapter itself), the global `exclude` of `play-services-ads` and `play-services-ads-lite`, and the Firebase plugin ONLY if the app already has `google-services.json` (without it the plugin stops the build: leave it out and say so in the report).
 The library needs **`compileSdk 37`** (and the matching Android SDK platform installed; AGP stops with "requires compile against version 37" otherwise): raise `compileSdk` in the app (and `targetSdk` is the developer's decision, do not change it silently). minSdk must be 24 or higher.
 Do **not** put mediation versions into `gradle.properties` anymore: the library carries them. Only a deliberate override (the developer asks for a specific adapter version) goes there.
 Manifest: keep (or add) the AdMob app id `<meta-data>` inside `<application>`, and register the controller class: `android:name=".AppAdsControllerNew"` on `<application>`.
@@ -256,12 +256,12 @@ NavAds.attach(bottomNav, item -> { showTab(item.getItemId()); return true; });  
 
 A banner at the bottom, type adaptive collapsible (set once by `.defaultBannerType(COLLAPSIBLE_BOTTOM)` in `AppAdsControllerNew`). Two ways, pick ONE for the whole app:
 
-- **Per screen, no Java:** add to the layout, bottom aligned. **Put it inside a `FrameLayout` or `ConstraintLayout` on top of the content** (`layout_gravity="bottom"` does nothing in a `LinearLayout`, and the default collapsible banner starts expanded: in a `LinearLayout` it would push your buttons off the screen). With a bottom navigation, place the banner frame directly above the bar inside a `ConstraintLayout`, or use `gads_banner_fast` (not collapsible) there. Turn any fixed `dp` height of the old ad box into `wrap_content`:
+- **Per screen, no Java:** add to the layout, bottom aligned. The default collapsible banner starts EXPANDED and opens over the screen. Two supported ways: (a) **put the banner frame in a `FrameLayout` on top of the content** (`layout_gravity="bottom"`; with a bottom navigation the FrameLayout is the content area above the bar): the collapsible banner then opens over the content; or (b) keep a `LinearLayout` and use a non-collapsing type in the tag: `android:tag="gads_banner:adaptive"` (the type after the colon wins over the app default). `layout_gravity` does nothing in a `LinearLayout`, and a collapsible banner there pushes your buttons off the screen. `gads_banner_fast` is still collapsible with a collapsible app default. Turn any fixed `dp` height of the old ad box into `wrap_content`:
 ```xml
 <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
     android:layout_gravity="bottom" android:tag="gads_banner" />
 ```
-Use `gads_banner_fast` (no floors, one request) on screens the user leaves quickly.
+Use `gads_banner_fast` (no floors, one request; it is still collapsible when the app default is collapsible) on screens the user leaves quickly.
 - **Whole app, no XML at all:** `.autoBanner(true)` in `AppAdsControllerNew` (or Firebase `autoBannerEnable`). Every screen gets a banner below its content. Screens the developer named in Step 0 ("must NOT get a banner") go into `.autoBannerExclude("VideoPlayerActivity", ...)`. A screen that already has a banner tag never gets a second one.
 
 The banner hides itself when there is no ad and follows premium. Never put two banners on one screen. Do not add a banner to the splash (it has its own), full-screen media, or video player screens unless the developer asks.
@@ -310,7 +310,7 @@ Commit: `git commit -am "GamechiefAds integration"`.
 
 1. Run `adb devices`. **If several devices are listed** (more than one emulator or phone), ask the developer which one to use and then use only that one (`adb -s <serial> ...`, and `ANDROID_SERIAL=<serial>` for `./gradlew installDebug`). **Never** turn Wi-Fi or mobile data off with `adb shell svc ...` and never kill an emulator: the device may be shared, and it can freeze. Test offline and no fill with the panel's **No fill** condition instead (or ask the developer to switch airplane mode). If no device or emulator is listed, **stop and ask the developer**: "Please connect a phone (USB debugging on) or start an emulator, then tell me." Wait. (Android Studio: Device Manager > start an emulator.)
 2. Install and start the debug build: `./gradlew installDebug`, then `adb shell monkey -p <applicationId> -c android.intent.category.LAUNCHER 1`. Read `adb logcat -s GamechiefAds`: the setup check prints in plain words. Fix every `[WARN]` / `[ERROR]`, report every `[INFO]` to the developer. Debug builds use Google test ads automatically.
-3. Open the debug panel: shake the phone, or (no shake possible) `adb shell am start -n <applicationId>/com.gcl.gamechiefads.ui.QaActivity` (works with library versions that export the panel screen; if the command is refused, add a TEMPORARY debug-only trigger such as `view.setOnLongClickListener(v -> { GamechiefAds.showDebugPanel(this); return true; })`, test, and remove it again before the final commit): tabs **Logs, Setup, Config, Health, Test**. On **Test**:
+3. Open the debug panel: shake the phone, or (no shake possible) `adb shell am start -n <applicationId>/com.gcl.gamechiefads.ui.QaActivity` (works from library v1.0.7 on; if the command is refused with "not exported", add a TEMPORARY debug-only trigger such as `view.setOnLongClickListener(v -> { GamechiefAds.showDebugPanel(this); return true; })`, test, and remove it again before the final commit): tabs **Logs, Setup, Config, Health, Test**. On **Test**:
    - **Run all banners and natives** shows only `OK`.
    - **Run the full-screen tour** shows only `OK` for every ad type that is declared.
    - **Splash flow**, **Intro flow**, **Exit dialog flow** walk the flows with one tap (the exit dialog flow must show its ad the moment it opens).
@@ -322,7 +322,7 @@ Commit: `git commit -am "GamechiefAds integration"`.
 |---|---|---|
 | 1 | Splash | large banner, Start disabled with a spinner until the ad is ready, tap Start shows the ad, next screen opens once |
 | 2 | Language screen | one small native at the bottom, no empty box on failure |
-| 3 | Intro | the same small native at the bottom, below the dots on every slide, no extra requests while swiping (debug panel Health tab), Get started works |
+| 3 | Intro | the same small native at the very bottom (above the navigation bar) with the dots directly above it, on every slide, no extra requests while swiping (debug panel Health tab), Get started works |
 | 4 | Home | banner at the bottom, bottom navigation switches tabs normally (an ad now and then, never blocking) |
 | 5 | Exit dialog | press Back: the dialog opens with its ad already inside (no loading when it opens); Stay, press Back again: the ad is still there |
 | 6 | Other screens | one banner each, none on excluded screens |

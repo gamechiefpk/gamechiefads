@@ -37,7 +37,7 @@ import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
  *
  * Two ads, as few requests as possible:
  *  - ONE small native for the whole intro: `.introNativeUnits(HIGH, MEDIUM, ALL)` (floors, one pass). It is requested once when the pager is set up and the
- *    SAME ad stays in a fixed area at the bottom, below the dots on every slide: swiping never loads another one.
+ *    SAME ad stays in a fixed area at the bottom with the dots directly above it on every slide: swiping never loads another one.
  *  - FULL-SCREEN native pages between the slides: `.introSlideNativeUnit(id)`, ONE unit, no floors. How many: Firebase number parameter
  *    `introScrBigNativeEnable` (true) and `noOfBigNativeAdsInIntro` (the number; off or 0 = none, the default). Spread evenly, never first, never after the last slide, each requested once.
  *    While a full-screen page is on screen everything else is hidden (dots, small native, Get started); when it is closed the same small native is back.
@@ -70,7 +70,7 @@ class IntroPager @JvmOverloads constructor(context: Context, attrs: AttributeSet
     /** For tests and QA: how many full-screen ad pages to use instead of the Firebase value. Null = read `introScrBigNativeEnable` and `noOfBigNativeAdsInIntro`. */
     var adCountOverride: Int? = null
 
-    /** Show the small native (units `introNativeUnits`, floors) at the bottom, below the dots. false = only the full-screen ad pages. */
+    /** Show the small native (units `introNativeUnits`, floors) at the bottom with the dots directly above it. false = only the full-screen ad pages. */
     var smallNativeOnPages = true
 
     /** How many ad requests this pager has sent (small native: 1, plus one per full-screen page). For QA: it never grows while the user swipes. */
@@ -83,7 +83,7 @@ class IntroPager @JvmOverloads constructor(context: Context, attrs: AttributeSet
     private val dots = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     private val bar = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 
-    /** The one small native, at the bottom, below the dots. GONE until an ad is loaded and bound: no empty box. */
+    /** The one small native, at the bottom with the dots directly above it. GONE until an ad is loaded and bound: no empty box. */
     private val smallFrame = FrameLayout(context).apply { visibility = GONE }
     private var smallView: NativeAdTemplateView? = null
     private var smallAd: NativeAd? = null
@@ -187,7 +187,7 @@ class IntroPager @JvmOverloads constructor(context: Context, attrs: AttributeSet
             override fun onLoaded(ad: NativeAd) {
                 finished = true; smallHandle = null
                 if (gen != generation || destroyed) { runCatching { ad.destroy() }; return }
-                AdLog.d("intro") { "small native: loaded, shown at the bottom, below the dots on every slide" }
+                AdLog.d("intro") { "small native: loaded, shown at the bottom with the dots directly above it on every slide" }
                 smallAd = ad
                 showSmall(ad)
             }

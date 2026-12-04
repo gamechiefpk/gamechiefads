@@ -275,14 +275,16 @@ def gcaLayoutProblems = { File xml, String rel ->
             def g = (attr(a, "layout_gravity") ?: "").toString()
             def rel2 = attr(a, "layout_alignParentBottom")?.toString() == "true" || g.contains("bottom")
             def top = (attr(a, "layout_gravity") ?: "").toString().contains("top") || attr(a, "layout_alignParentTop")?.toString() == "true"
+            def isBannerTag = (attr(a, "tag") ?: "").toString().startsWith("gads_banner") || (attr(a, "tag") ?: "").toString().startsWith("gads_exit_banner")
+            if (isBannerTag && rel2 && !top) return      // a banner pinned to the bottom of a FrameLayout is the supported way (the collapsible banner opens over the content)
             if ((rel2 || top) && parent.children().any { c -> !c.is(a) && !isAd(c) && attr(c, "layout_above") == null && attr(c, "layout_below") == null })
                 out << "${rel}: ad frame (${attr(a, 'tag')}) is pinned to the ${rel2 ? 'bottom' : 'top'} of a ${parent.name()} that also holds other views, so it may cover content. Put it in a vertical LinearLayout or ConstraintLayout under the content."
         }
     }
     // 4. a collapsible banner opens over the screen: inside a LinearLayout it pushes the other views out instead
     root.'**'.findAll { it.name() == "LinearLayout" }.each { parent ->
-        parent.children().findAll { isAd(it) && (attr(it, "tag") ?: "").toString().startsWith("gads_banner") && !(attr(it, "tag").toString().contains("fast")) }.each { a ->
-            out << "${rel}: banner frame (${attr(a, 'tag')}) sits inside a LinearLayout. A collapsible banner opens over the screen and would push your content away. Put the banner frame in a FrameLayout / ConstraintLayout on top of the content (layout_gravity=bottom), or use the tag gads_banner_fast (no collapsible)."
+        parent.children().findAll { isAd(it) && (attr(it, "tag") ?: "").toString().startsWith("gads_banner") && !(attr(it, "tag").toString() ==~ /.*:(adaptive|banner|large_banner|medium_rectangle|inline).*/) }.each { a ->
+            out << "${rel}: banner frame (${attr(a, 'tag')}) sits inside a LinearLayout. A collapsible banner opens over the screen and would push your content away. Put the banner frame in a FrameLayout / ConstraintLayout on top of the content (layout_gravity=bottom), or give the tag a type that does not collapse, for example android:tag=gads_banner:adaptive."
         }
     }
     return out

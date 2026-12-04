@@ -129,7 +129,7 @@ pager.setOnFinished(() -> startActivity(new Intent(this, HomeActivity.class))); 
 
 | Ad | Where | Units in the config | Floors |
 |---|---|---|---|
-| Small native (small media) | ONE ad for the whole intro, in a fixed area at the bottom, below the dots | `.introNativeUnits(HIGH, MEDIUM, ALL)` | **yes**, high floor first (one pass, still ONE ad) |
+| Small native (small media) | ONE ad for the whole intro, in a fixed area at the bottom with the dots directly above it | `.introNativeUnits(HIGH, MEDIUM, ALL)` | **yes**, high floor first (one pass, still ONE ad) |
 | Big native (full screen) | its own page between slides | `.introSlideNativeUnit(id)` | **no**, one unit |
 
 The small native is on by default (`pager.setSmallNativeOnPages(false)` turns it off). **How many full-screen native ads: from Firebase.** Add two Remote Config parameters: **`introScrBigNativeEnable`** (boolean, default false) and **`noOfBigNativeAdsInIntro`** (number). Off or `0` = none (the default).
@@ -142,7 +142,7 @@ Units: `.introSlideNativeUnit(id)` in the config (ONE unit, no floors).
 | 1 | slide, slide, **AD**, slide, slide |
 | 2 | slide, **AD**, slide, slide, **AD**, slide |
 
-- **Light, no repeated requests:** the small native is ONE request for the whole intro (the same ad stays at the bottom, below the dots on every slide, swiping never loads another). Every big ad is requested once, one after the other, as soon as the intro opens. Nothing is requested again. While a full-screen ad page is on screen everything else (dots, small native, Get started) is hidden, and when it is closed the same small native is back. `pager.getAdRequestCount()` shows the total (small 1 + one per big page) for QA.
+- **Light, no repeated requests:** the small native is ONE request for the whole intro (the same ad stays at the bottom with the dots directly above it on every slide, swiping never loads another). Every big ad is requested once, one after the other, as soon as the intro opens. Nothing is requested again. While a full-screen ad page is on screen everything else (dots, small native, Get started) is hidden, and when it is closed the same small native is back. `pager.getAdRequestCount()` shows the total (small 1 + one per big page) for QA.
 - **Never stuck, never empty:** the slides never wait for an ad. While an ad is loading, has failed, is turned off or cannot be drawn there is **nothing** in its place: no placeholder, no empty box, no blank page (a big ad that cannot be drawn is removed from the slider again at once). A premium user gets no ads.
 - **The full-screen ad page** has the same close button as the full-screen native ad: a dark pill "Close in 3", then a close mark (`pager.closeDelaySeconds`). Until then the page ignores touches (no accidental ad clicks) and cannot be swiped, and Back is held too: automatically on Android 13+ (a back callback), and on older versions with `if (!pager.handleBack()) super.onBackPressed();` in the activity. Tapping the close mark swipes to the next slide.
   and cannot be swiped. Tapping the close button swipes to the next slide.

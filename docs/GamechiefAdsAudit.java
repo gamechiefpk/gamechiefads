@@ -34,7 +34,7 @@ public class GamechiefAdsAudit {
     static final List<Rule> MANIFEST = List.of(
             r("manifest", "com\\.google\\.android\\.gms\\.ads\\.APPLICATION_ID", "AdMob app id", "KEEP (UMP still needs it)"),
             r("manifest", "AD_MANAGER_APP|DELAY_APP_MEASUREMENT_INIT|OPTIMIZE_INITIALIZATION|OPTIMIZE_AD_LOADING", "old ads flags", "remove"),
-            r("manifest", "com\\.google\\.android\\.gms\\.ads\\.AdActivity|AppLovinSdkKey|com\\.applovin|com\\.unity3d|com\\.ironsource|com\\.vungle|com\\.mbridge|com\\.bytedance|com\\.facebook\\.ads",
+            r("manifest", "com\\.google\\.android\\.gms\\.ads\\.AdActivity|AppLovinSdkKey|applovin\\.sdk\\.key|com\\.applovin|com\\.unity3d|com\\.ironsource|com\\.vungle|com\\.mbridge|com\\.bytedance|com\\.facebook\\.ads",
                     "ad network component", "remove"),
             r("manifest", "<queries>", "queries block (maybe for ad apps)", "check"));
 
@@ -99,6 +99,7 @@ public class GamechiefAdsAudit {
                 if (trimmed.contains("play-services-ads-identifier")) continue;
                 if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) continue;
                 for (Rule rule : rules) {
+                    if (trimmed.startsWith("import ") && rule.what.equals("ad class in a screen")) continue;      // one row per use, not per import
                     if (rule.pattern.matcher(line).find()) {
                         hits.add(new Hit(rel, i + 1, rule.what, rule.action, trimmed));
                         if (rule.kind.equals("code") && rule.what.equals("ad class in a screen")) showsAd = true;

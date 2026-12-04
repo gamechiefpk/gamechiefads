@@ -53,7 +53,7 @@ internal object DebugFlows {
         }
     }
 
-    /** The intro: your pages, the small native at the bottom, below the dots, full-screen native pages from Firebase. Shows the request counter (must not grow while swiping). */
+    /** The intro: your pages, the small native at the bottom with the dots directly above it, full-screen native pages from Firebase. Shows the request counter (must not grow while swiping). */
     fun intro(activity: Activity) {
         val colors = intArrayOf(0xFF3F51B5.toInt(), 0xFF009688.toInt(), 0xFFFF7043.toInt(), 0xFF7E57C2.toInt())
         val pager = IntroPager(activity)
