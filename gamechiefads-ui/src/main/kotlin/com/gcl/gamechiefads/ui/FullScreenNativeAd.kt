@@ -99,7 +99,7 @@ object FullScreenNativeAd {
             val root = FrameLayout(activity).apply {
                 setBackgroundColor(Color.BLACK)
                 addView(nativeView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                NativeCloseButton.place(this, close)
+                NativeCloseButton.place(this, close, nativeView)
             }
             dialog.setContentView(root)
 

@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.view.View
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -29,8 +31,12 @@ internal object NativeCloseButton {
         }
     }
 
-    /** Puts [close] in the top right corner of [root], below the status bar. */
-    fun place(root: FrameLayout, close: TextView) {
+    /**
+     * Puts [close] in the top right corner of [root], below the status bar, and (when [content] is given) keeps the ad itself
+     * out of the status bar, the navigation bar, the gesture area and the camera cutout. Needed because an app that targets
+     * Android 15+ draws edge to edge: without it the headline sits under the status bar and the button under the navigation bar.
+     */
+    fun place(root: FrameLayout, close: TextView, content: View? = null) {
         val dp = root.resources.displayMetrics.density
         root.addView(
             close,
@@ -38,10 +44,19 @@ internal object NativeCloseButton {
                 .apply { setMargins(0, (16 * dp).toInt(), (16 * dp).toInt(), 0) },
         )
         root.setOnApplyWindowInsetsListener { _, insets ->
-            (close.layoutParams as FrameLayout.LayoutParams).topMargin = (16 * dp).toInt() + insets.systemWindowInsetTop
+            @Suppress("DEPRECATION")
+            var l = insets.systemWindowInsetLeft; var t = insets.systemWindowInsetTop
+            @Suppress("DEPRECATION")
+            var r = insets.systemWindowInsetRight; var b = insets.systemWindowInsetBottom
+            if (Build.VERSION.SDK_INT >= 28) insets.displayCutout?.let {
+                l = maxOf(l, it.safeInsetLeft); t = maxOf(t, it.safeInsetTop); r = maxOf(r, it.safeInsetRight); b = maxOf(b, it.safeInsetBottom)
+            }
+            (close.layoutParams as FrameLayout.LayoutParams).apply { topMargin = (16 * dp).toInt() + t; rightMargin = (16 * dp).toInt() + r }
             close.requestLayout()
+            content?.setPadding(l, t, r, b)
             insets
         }
+        root.requestApplyInsets()
     }
 
     fun countdown(close: TextView, secondsLeft: Int) {

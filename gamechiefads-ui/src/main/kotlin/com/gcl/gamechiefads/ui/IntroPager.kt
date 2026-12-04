@@ -454,7 +454,7 @@ class IntroPager @JvmOverloads constructor(context: Context, attrs: AttributeSet
             root.layoutParams = RecyclerView.LayoutParams(-1, -1)
             root.addView(view, FrameLayout.LayoutParams(-1, -1))
             root.addView(shield, FrameLayout.LayoutParams(-1, -1))
-            NativeCloseButton.place(root, close)
+            NativeCloseButton.place(root, close, view)
             close.visibility = GONE
             close.setOnClickListener { if (close.isEnabled) onClose(adIndex) }
         }
